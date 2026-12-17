@@ -1,5 +1,6 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import { summarize } from '../core/recorder';
+import { POWER_MODEL, estimatePower } from '../core/power';
 import { stepResults } from '../core/workout';
 import type { Draft, Route, Sample, Session, SessionRoute, Workout } from '../core/types';
 
@@ -120,6 +121,49 @@ export async function deleteRoute(id: string): Promise<void> {
   await (await db()).delete('routes', id);
 }
 
+/** Recalcule la puissance d'échantillons enregistrés avec une ancienne courbe (vitesse et niveau sont conservés). */
+function repower(samples: Sample[], calib: number): Sample[] {
+  return samples.map((p) => ({ ...p, power: estimatePower(p.speed, p.level, calib) }));
+}
+
+/** Séance recalculée avec la courbe Elite : puissances, résumé, résultats par étape. Inchangée si déjà à jour. */
+function upgradeSession(s: Session, calib: number, hrMax: number): Session {
+  if (s.powerModel === POWER_MODEL) return s;
+  const samples = repower(s.samples, calib);
+  const out: Session = { ...s, samples, summary: summarize(samples, hrMax), powerModel: POWER_MODEL };
+  if (s.workout) out.workout = { ...s.workout, results: stepResults(samples, s.workout.steps) };
+  return out;
+}
+
+/**
+ * Passage à la courbe officielle Elite : recalcule une fois les séances et le brouillon enregistrés avec l'ancienne
+ * courbe, avec la calibration actuelle. La progression des séances sur route (vitesse virtuelle) n'est pas refaite.
+ */
+export async function recomputePowerHistory(): Promise<{ sessions: number; draft: boolean }> {
+  const d = await db();
+  // déjà fait sur cet appareil : pas besoin de relire tout l'historique à chaque lancement
+  if ((await d.get('kv', 'powerModel')) === POWER_MODEL) return { sessions: 0, draft: false };
+  const st = await getSettings();
+  const tx = d.transaction(['sessions', 'kv'], 'readwrite');
+  const store = tx.objectStore('sessions');
+  let sessions = 0;
+  for (const s of (await store.getAll()) as Session[]) {
+    if (s.powerModel === POWER_MODEL) continue;
+    await store.put(upgradeSession(s, st.calib, st.hrMax));
+    sessions++;
+  }
+  const kv = tx.objectStore('kv');
+  const draft = (await kv.get('draft')) as Draft | undefined;
+  let draftDone = false;
+  if (draft && draft.powerModel !== POWER_MODEL) {
+    await kv.put({ ...draft, samples: repower(draft.samples, st.calib), powerModel: POWER_MODEL }, 'draft');
+    draftDone = true;
+  }
+  await kv.put(POWER_MODEL, 'powerModel');
+  await tx.done;
+  return { sessions, draft: draftDone };
+}
+
 /** Sauvegarde complète en JSON. Les identifiants et jetons Strava n'y figurent jamais. */
 export async function exportAll(): Promise<string> {
   const { strava: _omit, lastHrDeviceId: _h, lastSpeedDeviceId: _s, ...settings } = await getSettings();
@@ -176,7 +220,8 @@ export async function importAll(json: string): Promise<{ added: number; skipped:
     || (data.routes !== undefined && !(Array.isArray(data.routes) && data.routes.every(isRoute)))) {
     throw new Error(BAD_FILE);
   }
-  const hrMax = isNum(data.settings?.hrMax) ? data.settings!.hrMax! : (await getSettings()).hrMax;
+  const current = await getSettings();
+  const hrMax = isNum(data.settings?.hrMax) ? data.settings!.hrMax! : current.hrMax;
   const d = await db();
   const tx = d.transaction(['sessions', 'workouts', 'routes'], 'readwrite');
   const sessions = tx.objectStore('sessions');
@@ -184,12 +229,15 @@ export async function importAll(json: string): Promise<{ added: number; skipped:
   for (const s of data.sessions as Session[]) {
     if (await sessions.get(s.id)) { skipped++; continue; }
     // Le résumé est toujours recalculé : un résumé abîmé ne peut pas casser les écrans.
-    const summary = summarize(s.samples, hrMax);
-    const clean: Session = { id: s.id, startedAt: s.startedAt, samples: s.samples, summary };
+    // une séance d'une ancienne sauvegarde est recalculée avec la courbe Elite
+    const upToDate = s.powerModel === POWER_MODEL;
+    const samples = upToDate ? s.samples : repower(s.samples, current.calib);
+    const summary = summarize(samples, hrMax);
+    const clean: Session = { id: s.id, startedAt: s.startedAt, samples, summary, powerModel: POWER_MODEL };
     if (isNum(s.stravaId)) clean.stravaId = s.stravaId;
     if (s.stravaVirtual === true) clean.stravaVirtual = true;
     if (s.workout && isWorkout({ id: 'x', ...s.workout }) && isNum(s.workout.ftp)) {
-      clean.workout = { name: s.workout.name, ftp: s.workout.ftp, steps: s.workout.steps, results: stepResults(s.samples, s.workout.steps) };
+      clean.workout = { name: s.workout.name, ftp: s.workout.ftp, steps: s.workout.steps, results: stepResults(samples, s.workout.steps) };
     }
     if (isSessionRoute(s.route)) clean.route = s.route;
     await sessions.put(clean);

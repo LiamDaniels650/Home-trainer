@@ -46,6 +46,8 @@ export interface Session {
   samples: Sample[];
   summary: Summary;
   stravaId?: number;
+  /** version de la courbe de puissance (2 = tableau officiel Elite) ; absente = ancienne courbe */
+  powerModel?: number;
   /** séance sur route : passage en « Vélo virtuel » confirmé par Strava */
   stravaVirtual?: boolean;
   workout?: SessionWorkout;
@@ -93,6 +95,7 @@ export interface Draft {
   route?: Route;
   massKg?: number;
   routeState?: RouteState;
+  powerModel?: number;
 }
 
 export interface Totals {

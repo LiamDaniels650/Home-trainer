@@ -23,15 +23,20 @@ describe('stepAt', () => {
 describe('cibles', () => {
   test('watts depuis % FTP', () => { expect(targetWatts(88, 250)).toBe(220); });
   test('vitesse à tenir = inverse de la puissance estimée', () => {
-    const v = speedForPower(213, 3, 1);
-    expect(v).toBeCloseTo(30, 0);
-    expect(estimatePower(v, 3, 1)).toBeCloseTo(213, -0.5);
+    const v = speedForPower(184, 3, 1);
+    expect(v).toBeCloseTo(30, 1); // tableau Elite : 184 W à 30 km/h au niveau 3
+    expect(Math.abs(estimatePower(v, 3, 1) - 184)).toBeLessThanOrEqual(1);
   });
   test('vitesse à tenir avec calibration', () => {
     const v = speedForPower(250, 5, 1.1);
     expect(Math.abs(estimatePower(v, 5, 1.1) - 250)).toBeLessThanOrEqual(1);
   });
   test('vitesse à tenir pour 0 W = 0', () => { expect(speedForPower(0, 3, 1)).toBe(0); });
+  test('vitesse à tenir au-delà du tableau (60 km/h)', () => {
+    const v = speedForPower(600, 3, 1);
+    expect(v).toBeGreaterThan(60);
+    expect(Math.abs(estimatePower(v, 3, 1) - 600)).toBeLessThanOrEqual(1);
+  });
   test('statut de puissance ±5 %', () => {
     expect(powerStatus(200, 200)).toBe('ok');
     expect(powerStatus(190, 200)).toBe('ok');

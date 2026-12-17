@@ -1,4 +1,4 @@
-import { bestAverage, estimatePower } from './power';
+import { POWER_MODEL, bestAverage, estimatePower } from './power';
 import { BEST_KEYS, type Draft, type Route, type RouteState, type Sample, type Session, type Summary, type Workout } from './types';
 import { climb, gradeAt, positionAt } from './gpx';
 import { advanceSpeed } from './physics';
@@ -106,7 +106,7 @@ export class Recorder {
   toDraft(): Draft {
     return {
       id: this.id, startedAt: this.startedAt, level: this.level, calib: this.opts.calib,
-      hrMax: this.opts.hrMax, autoPause: this.opts.autoPause, paused: this.manualPause, samples: this._samples,
+      hrMax: this.opts.hrMax, autoPause: this.opts.autoPause, paused: this.manualPause, samples: this._samples, powerModel: POWER_MODEL,
       ...(this.opts.workout ? { workout: this.opts.workout, ftp: this.ftp } : {}),
       ...(this.opts.route ? { route: this.opts.route, massKg: this.massKg, routeState: { ...this.rs! } } : {}),
     };
@@ -122,7 +122,7 @@ export class Recorder {
   }
 
   finish(): Session {
-    const s: Session = { id: this.id, startedAt: this.startedAt, samples: this._samples, summary: summarize(this._samples, this.opts.hrMax) };
+    const s: Session = { id: this.id, startedAt: this.startedAt, samples: this._samples, summary: summarize(this._samples, this.opts.hrMax), powerModel: POWER_MODEL };
     const w = this.opts.workout;
     if (w) s.workout = { name: w.name, ftp: this.ftp, steps: w.steps, results: stepResults(this._samples, w.steps) };
     const route = this.opts.route;

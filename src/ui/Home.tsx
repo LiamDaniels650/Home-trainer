@@ -8,8 +8,13 @@ import { activeRide, finishDraft } from './ride';
 import { ConfirmButton } from './ConfirmButton';
 import { useState } from 'preact/hooks';
 
+let powerNotice: number | null = null;
+/** Nombre de séances recalculées avec la courbe Elite à ce lancement (message affiché une fois). */
+export function setPowerNotice(n: number): void { powerNotice = n; }
+
 export function Home() {
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState(powerNotice);
   const [data, reload] = useAsync(async () => ({ draft: await db.getDraft(), sessions: await db.listSessions() }));
   if (!data) return null;
   const { draft, sessions } = data;
@@ -20,6 +25,17 @@ export function Home() {
   return (
     <div>
       <h1>Home Trainer</h1>
+      {notice != null && (
+        <div class="banner" onClick={() => { powerNotice = null; setNotice(null); }}>
+          <b>Puissance plus précise</b>
+          <div class="small">
+            L'app utilise maintenant la courbe officielle d'Elite pour ton Novo Force.
+            {notice > 0 && ` ${notice > 1 ? `Tes ${notice} séances ont été recalculées` : 'Ta séance a été recalculée'} : les puissances sont plus basses qu'avant, c'est normal.`}
+            {' '}Vérifie ta <a href="#/parametres">FTP dans les Réglages</a> (la suggestion est mise à jour) et que le niveau par défaut correspond à ta manette.
+          </div>
+          <div class="small muted" style="margin-top:6px">Touche pour fermer.</div>
+        </div>
+      )}
       {!isBluetoothAvailable() && !isSimulation() && (
         <div class="banner">
           <b>Bluetooth indisponible ici.</b>

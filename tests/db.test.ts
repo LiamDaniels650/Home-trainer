@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
 import * as db from '../src/io/db';
 import type { Draft, Session } from '../src/core/types';
 
@@ -109,7 +109,7 @@ test('migration : une base v1 existante garde ses séances', async () => {
 });
 
 test('import : résultats de séance guidée recalculés', async () => {
-  const g = { ...sess('g', '2026-11-03T10:00:00Z'), samples: [{ t: 1, distM: 8, speed: 30, hr: 150, power: 220, level: 3, step: 0 }],
+  const g = { ...sess('g', '2026-11-03T10:00:00Z'), powerModel: 2, samples: [{ t: 1, distM: 8, speed: 30, hr: 150, power: 220, level: 3, step: 0 }],
     workout: { name: 'W', ftp: 250, steps: [{ durationS: 60, kind: 'work', pct: 90 }], results: 'abîmé' } };
   await db.importAll(JSON.stringify({ app: 'home-trainer', version: 1, sessions: [g] }));
   expect((await db.getSession('g'))!.workout!.results).toEqual([{ durationS: 1, avgPower: 220, avgHr: 150 }]);
@@ -171,4 +171,56 @@ test('import : route de séance de longueur nulle ignorée', async () => {
   const s = { ...sess('b2', '2026-11-03T10:00:00Z'), route: { id: 'r', name: 'R', distanceM: 0, gainM: 0, routeDistM: 0, gainDoneM: 0, completed: false } };
   await db.importAll(JSON.stringify({ app: 'home-trainer', version: 1, sessions: [s] }));
   expect((await db.getSession('b2'))!.route).toBeUndefined();
+});
+
+describe('recalcul avec la courbe Elite', () => {
+  const old = (id: string): Session => ({
+    id, startedAt: '2026-11-20T10:00:00Z',
+    samples: [
+      { t: 1, distM: 8.3, speed: 30, hr: 140, power: 213, level: 3, step: 0 },
+      { t: 2, distM: 16.6, speed: 30, hr: 150, power: 213, level: 3, step: 0 },
+    ],
+    summary: { ...summary, avgPower: 213, maxPower: 213 },
+    workout: { name: 'W', ftp: 200, steps: [{ durationS: 60, kind: 'work', pct: 100 }], results: [{ durationS: 2, avgPower: 213, avgHr: 145 }] },
+  });
+
+  test('les anciennes séances sont recalculées une seule fois', async () => {
+    await db.saveSession(old('a'));
+    await db.saveSession({ ...old('b'), powerModel: 2, samples: [{ t: 1, distM: 8, speed: 30, hr: null, power: 999, level: 3 }] });
+    expect(await db.recomputePowerHistory()).toEqual({ sessions: 1, draft: false });
+    const a = (await db.getSession('a'))!;
+    expect(a.samples.map((p) => p.power)).toEqual([184, 184]);
+    expect(a.summary.avgPower).toBe(184);
+    expect(a.workout!.results).toEqual([{ durationS: 2, avgPower: 184, avgHr: 145 }]);
+    expect(a.powerModel).toBe(2);
+    expect((await db.getSession('b'))!.samples[0].power).toBe(999); // déjà à jour : inchangée
+    expect(await db.recomputePowerHistory()).toEqual({ sessions: 0, draft: false });
+    // une séance ancienne ajoutée ensuite (import) est gérée par l'import, pas par ce passage unique
+    await db.saveSession(old('z'));
+    expect(await db.recomputePowerHistory()).toEqual({ sessions: 0, draft: false });
+  });
+
+  test('la calibration des réglages est appliquée', async () => {
+    await db.saveSettings({ ...(await db.getSettings()), calib: 1.1 });
+    await db.saveSession(old('c'));
+    await db.recomputePowerHistory();
+    expect((await db.getSession('c'))!.samples[0].power).toBe(202);
+  });
+
+  test('séance non terminée recalculée aussi', async () => {
+    const d: Draft = { id: 'x', startedAt: '2026-11-17T10:00:00Z', level: 3, calib: 1, hrMax: 190, autoPause: false, paused: false,
+      samples: [{ t: 1, distM: 8, speed: 30, hr: null, power: 213, level: 3 }] };
+    await db.saveDraft(d);
+    expect(await db.recomputePowerHistory()).toEqual({ sessions: 0, draft: true });
+    const back = (await db.getDraft())!;
+    expect(back.samples[0].power).toBe(184);
+    expect(back.powerModel).toBe(2);
+  });
+
+  test("import d'une ancienne sauvegarde : puissances recalculées", async () => {
+    await db.importAll(JSON.stringify({ app: 'home-trainer', version: 1, sessions: [old('i')] }));
+    const s = (await db.getSession('i'))!;
+    expect(s.samples[0].power).toBe(184);
+    expect(s.powerModel).toBe(2);
+  });
 });

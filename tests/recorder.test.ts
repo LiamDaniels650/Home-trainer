@@ -17,7 +17,7 @@ describe('Recorder', () => {
     ride(r, 10);
     expect(r.samples).toHaveLength(10);
     expect(r.samples.map((s) => s.t)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    expect(r.samples[0].power).toBe(213);
+    expect(r.samples[0].power).toBe(184); // tableau Elite, niveau 3 à 30 km/h
     expect(r.samples[9].distM).toBeCloseTo(10 * STEP, 6);
   });
   test('pause : aucun échantillon et la distance roulée pendant la pause ne compte pas', () => {
@@ -158,8 +158,8 @@ describe('séance guidée', () => {
     const s = back.finish();
     expect(s.workout).toMatchObject({ name: 'Test', ftp: 250, steps: workout.steps });
     expect(s.workout!.results).toEqual([
-      { durationS: 2, avgPower: 213, avgHr: 140 },
-      { durationS: 2, avgPower: 213, avgHr: 140 },
+      { durationS: 2, avgPower: 184, avgHr: 140 },
+      { durationS: 2, avgPower: 184, avgHr: 140 },
     ]);
   });
   test('sans séance guidée : pas de champ workout', () => {
@@ -243,4 +243,11 @@ describe('séance sur route', () => {
     expect(s.route!.gainDoneM).toBeCloseTo(lastEle - 100, 6); // depuis le départ de la route
     expect(s.route!.completed).toBe(false);
   });
+});
+
+test('les nouvelles séances et brouillons portent la version de la courbe', () => {
+  const r = new Recorder(opts);
+  ride(r, 1);
+  expect(r.finish().powerModel).toBe(2);
+  expect(r.toDraft().powerModel).toBe(2);
 });

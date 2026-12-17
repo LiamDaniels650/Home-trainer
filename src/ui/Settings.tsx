@@ -48,7 +48,7 @@ export function SettingsScreen({ notice }: { notice?: string }) {
 
         <label>Calibration de la puissance (×)</label>
         <input inputMode="decimal" value={String(s.calib).replace('.', ',')} onChange={(e) => save({ calib: num(e.currentTarget, 0.5, 1.5, s.calib) })} />
-        <div class="small muted" style="margin-top:6px">Exemple au niveau {s.defaultLevel} à 30 km/h : {estimatePower(30, s.defaultLevel, s.calib)} W estimés. Laisse 1 si tu n'as pas de référence ; ce qui compte, c'est d'être cohérent d'une séance à l'autre.</div>
+        <div class="small muted" style="margin-top:6px">Exemple au niveau {s.defaultLevel} à 30 km/h : {estimatePower(30, s.defaultLevel, s.calib)} W estimés. Courbe officielle Elite pour le Novo Force. Laisse 1 si tu n'as pas de capteur de puissance pour comparer : garde surtout la même pression de pneu et le même serrage du rouleau d'une séance à l'autre.</div>
 
         <label style="display:flex;align-items:center;gap:10px;color:var(--text)">
           <input type="checkbox" style="width:22px;height:22px" checked={s.autoPause} onChange={(e) => save({ autoPause: e.currentTarget.checked })} />

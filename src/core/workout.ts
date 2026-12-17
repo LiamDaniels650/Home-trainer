@@ -1,4 +1,4 @@
-import { A, C, levelMultiplier } from './power';
+import { speedForPower } from './power';
 import type { Sample, StepKind, StepResult, Workout, WorkoutStep } from './types';
 
 export const KIND_LABELS: Record<StepKind, string> = {
@@ -31,12 +31,8 @@ export function targetWatts(pct: number, ftp: number): number {
   return Math.round((pct / 100) * ftp);
 }
 
-/** Vitesse (km/h) à tenir pour produire `watts` au niveau donné (inverse de estimatePower). */
-export function speedForPower(watts: number, level: number, calib: number): number {
-  if (!(watts > 0)) return 0;
-  const k = watts / (calib * levelMultiplier(level));
-  return (-A + Math.sqrt(A * A + 4 * C * k)) / (2 * C);
-}
+/** Vitesse (km/h) à tenir pour produire une puissance donnée au niveau donné (inverse de estimatePower). */
+export { speedForPower };
 
 export type PowerStatus = 'ok' | 'low' | 'high';
 

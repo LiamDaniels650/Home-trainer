@@ -89,10 +89,18 @@ Si l'envoi échoue, utilise **Exporter .tcx** puis importe le fichier sur strava
 
 ## À propos de la puissance
 
-Elite ne publie pas de courbe officielle pour le Novo Force 8 niveaux. L'app utilise
-`P = m(niveau) × (5·v + 0,306·v²)` (v en km/h, m = 0,3 au niveau 1 → 1,0 au niveau 8),
-calée sur environ 690 W à 40 km/h au niveau 8. Le réglage **Calibration** permet d'ajuster ces valeurs.
-C'est une estimation : elle sert surtout à comparer tes séances entre elles.
+La puissance est **estimée** à partir de la vitesse de la roue et du niveau de résistance, avec le **tableau
+puissance/vitesse fourni par le support Elite** pour les 8 niveaux du Novo Force (repris par le projet open source
+[vpower-elite-novo-force](https://github.com/TamanhoErudito/vpower-elite-novo-force), licence MIT). Il colle à la
+valeur publiée par Elite : 690 W à 40 km/h au niveau 8. Entre les points du tableau, l'app interpole sans dépassement.
+
+Pour une estimation juste :
+- le **niveau affiché dans l'app** doit toujours être celui de la **manette** du home trainer ;
+- garde la **même pression de pneu** et le **même serrage du rouleau** d'une séance à l'autre ;
+- le réglage **Calibration** corrige un écart constant si tu as un capteur de puissance pour comparer.
+
+Les séances enregistrées avant ce changement ont été recalculées automatiquement : vitesse et niveau étant conservés
+seconde par seconde, le recalcul est exact. La progression des anciennes séances sur route n'a pas été refaite.
 
 ## Développement
 
