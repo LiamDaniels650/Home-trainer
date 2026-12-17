@@ -5,7 +5,9 @@ import { KIND_LABELS, expandRepeat, totalDuration } from '../core/workout';
 import * as db from '../io/db';
 import { fmtDuration } from './format';
 import { findWorkout } from './Workouts';
-import { WorkoutProfile } from './WorkoutProfile';
+import { WorkoutProfile, pctColor } from './WorkoutProfile';
+import { Back } from './kit';
+import { Icon } from './Icon';
 
 const newId = () => globalThis.crypto?.randomUUID?.() ?? `w-${Date.now()}`;
 const DEFAULT_STEPS: WorkoutStep[] = [
@@ -42,7 +44,7 @@ export function WorkoutEditor({ editId, fromId }: { editId?: string; fromId?: st
     })();
   }, [editId, fromId]);
 
-  if (missing) return <div><h1>Séance introuvable</h1><a href="#/seances">‹ Séances</a></div>;
+  if (missing) return <div><Back href="#/seances" label="Séances" /><h1>Séance introuvable</h1></div>;
   if (!w) return <div><p class="muted">Chargement…</p></div>;
   const pctInput = (v: string, prev: number) => { const p = Math.round(Number(v)); return p >= 20 && p <= 250 ? p : prev; };
   const setStep = (i: number, patch: Partial<WorkoutStep>) => setW({ ...w, steps: w.steps.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
@@ -56,8 +58,8 @@ export function WorkoutEditor({ editId, fromId }: { editId?: string; fromId?: st
 
   return (
     <div>
-      <a href="#/seances" class="small muted">‹ Séances</a>
-      <h1 style="margin-top:6px">{editId ? 'Modifier la séance' : 'Nouvelle séance'}</h1>
+      <Back href="#/seances" label="Séances" />
+      <h1>{editId ? 'Modifier la séance' : 'Nouvelle séance'}</h1>
       <label>Nom</label>
       <input value={w.name} onInput={(e) => setW({ ...w, name: e.currentTarget.value })} />
 
@@ -67,13 +69,13 @@ export function WorkoutEditor({ editId, fromId }: { editId?: string; fromId?: st
       </div>
 
       {w.steps.map((s, i) => (
-        <div class="card step-edit">
+        <div class="card step-edit" style={`border-left-color:${pctColor(s.pct)}`}>
           <div class="row">
             <select value={s.kind} onChange={(e) => setStep(i, { kind: e.currentTarget.value as StepKind })} style="flex:1">
               {(Object.keys(KIND_LABELS) as StepKind[]).map((k) => <option value={k}>{KIND_LABELS[k]}</option>)}
             </select>
-            <button class="mini" aria-label="Monter" onClick={() => move(i, -1)} disabled={i === 0}>↑</button>
-            <button class="mini" aria-label="Descendre" onClick={() => move(i, 1)} disabled={i === w.steps.length - 1}>↓</button>
+            <button class="mini icon-btn" aria-label="Monter l'étape" onClick={() => move(i, -1)} disabled={i === 0}><Icon name="chevron-left" size={18} class="rot90" /></button>
+            <button class="mini icon-btn" aria-label="Descendre l'étape" onClick={() => move(i, 1)} disabled={i === w.steps.length - 1}><Icon name="chevron-right" size={18} class="rot90" /></button>
           </div>
           <div class="grid2" style="margin-top:8px">
             <div>
@@ -92,8 +94,8 @@ export function WorkoutEditor({ editId, fromId }: { editId?: string; fromId?: st
             </div>
           </div>
           <div class="row" style="margin-top:8px">
-            <button class="mini" onClick={() => setW({ ...w, steps: [...w.steps.slice(0, i + 1), { ...s }, ...w.steps.slice(i + 1)] })}>Dupliquer</button>
-            <button class="mini" style="color:var(--bad)" disabled={w.steps.length <= 1} onClick={() => setW({ ...w, steps: w.steps.filter((_, j) => j !== i) })}>Supprimer</button>
+            <button class="mini" onClick={() => setW({ ...w, steps: [...w.steps.slice(0, i + 1), { ...s }, ...w.steps.slice(i + 1)] })}><Icon name="copy" size={16} />Dupliquer</button>
+            <button class="mini text-danger" disabled={w.steps.length <= 1} onClick={() => setW({ ...w, steps: w.steps.filter((_, j) => j !== i) })}><Icon name="trash" size={16} />Supprimer</button>
           </div>
         </div>
       ))}

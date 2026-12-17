@@ -10,6 +10,8 @@ import { keepAwake } from '../io/wakelock';
 import { ConfirmButton } from './ConfirmButton';
 import { fmtNum } from './format';
 import { useAsync } from './hooks';
+import { Back } from './kit';
+import { Icon } from './Icon';
 import { activeRide } from './ride';
 
 const LAUNCH_KMH = 35;
@@ -90,17 +92,20 @@ export function Rolldown() {
 
   return (
     <div>
-      <a href="#/parametres" class="small muted">‹ Réglages</a>
-      <h1 style="margin-top:6px">Étalonnage</h1>
-      <div class="card small">{calibrationStatus(settings)}</div>
+      <Back href="#/parametres" label="Réglages" />
+      <h1>Étalonnage</h1>
+      <div class="card list-row" style="padding:14px 16px">
+        <span class={'avatar' + (settings.rolldown ? ' on' : '')}><Icon name="adjustments" size={20} /></span>
+        <div class="small" style="flex:1">{calibrationStatus(settings)}</div>
+      </div>
 
       {activeRide() ? (
         <p class="banner small">Termine d'abord la séance en cours.</p>
       ) : phase === 'intro' || (phase === 'result' && !runs.length) ? (
         <>
           <div class="card">
-            <b>Comment faire</b>
-            <ol class="small" style="padding-left:18px;line-height:1.55;margin:8px 0 0">
+            <span class="card-title">Comment faire</span>
+            <ol class="steps">
               <li>Échauffe-toi <b>10 minutes</b> : un pneu froid freine plus.</li>
               <li>Mets la manette du Novo Force sur le <b>niveau {level}</b>{ref ? ' (comme pour ta référence)' : ''}.</li>
               <li>Touche « Démarrer », puis accélère au-dessus de <b>{LAUNCH_KMH} km/h</b>.</li>
@@ -117,8 +122,8 @@ export function Rolldown() {
           <button class="primary block" disabled={!connected} onClick={start}>Démarrer le test</button>
         </>
       ) : phase === 'launch' || phase === 'coast' ? (
-        <div class="card" style="text-align:center">
-          <div class="ride-big"><div class="v">{fmtNum(speed)}</div><div class="l">km/h</div></div>
+        <div class="card" style="text-align:center;padding-top:22px">
+          <div class="ride-big"><div class="v" style={phase === 'coast' ? 'color:var(--ink-2)' : ''}>{fmtNum(speed)}</div><div class="l">km/h</div></div>
           {phase === 'launch'
             ? <p style="font-size:20px;font-weight:700">Accélère au-dessus de {LAUNCH_KMH} km/h</p>
             : <p style="font-size:22px;font-weight:800;color:var(--accent)">Arrête de pédaler !<br /><span class="small muted">Laisse la roue ralentir seule…</span></p>}
@@ -127,12 +132,12 @@ export function Rolldown() {
       ) : (
         <>
           <div class="card">
-            <div class="small muted">Roue libre de {ROLLDOWN_FROM_KMH} à {ROLLDOWN_TO_KMH} km/h</div>
-            {runs.map((d, i) => <div class="row"><span>Test {i + 1}</span><b>{fmtNum(d, 2)} s</b></div>)}
+            <span class="card-title">Roue libre de {ROLLDOWN_FROM_KMH} à {ROLLDOWN_TO_KMH} km/h</span>
+            {runs.map((d, i) => <div class="table-row"><span style="flex:1">Test {i + 1}</span><b class="num">{fmtNum(d, 2)} s</b></div>)}
             {runs.length > 1 && spread > 0.05 && <p class="small" style="color:var(--warn)">Les tests diffèrent de {Math.round(spread * 100)} % : refais-en un pour confirmer.</p>}
             {ref && offsetN != null && (
               <>
-                <div class="row" style="margin-top:8px"><span>Référence</span><span>{fmtNum(ref.refS, 2)} s</span></div>
+                <div class="table-row"><span style="flex:1" class="muted">Référence</span><span class="num muted">{fmtNum(ref.refS, 2)} s</span></div>
                 <p style="margin:10px 0 0">
                   {Math.abs(offsetWatts(offsetN, 30)) < 2
                     ? <b>Ton réglage est identique à ta référence.</b>
@@ -146,18 +151,18 @@ export function Rolldown() {
           </div>
           {error && <p class="small" style="color:var(--bad)">{error}</p>}
           {saved && <p class="small" style="color:var(--ok)">{saved}</p>}
-          <button class="block" disabled={!connected} onClick={start}>Refaire un test{runs.length === 1 ? ' pour confirmer' : ''}</button>
+          <button class="block" disabled={!connected} onClick={start}><Icon name="refresh" size={18} /> Refaire un test{runs.length === 1 ? ' pour confirmer' : ''}</button>
           {!ref && mean != null && (
             <button class="primary block" onClick={async () => {
               await db.saveSettings({ ...settings, offsetN: 0, rolldown: { refS: mean, level, refDate: new Date().toISOString() } });
-              setSaved('Référence enregistrée ✓ Fais un test au début de tes prochaines séances.');
+              setSaved('Référence enregistrée. Fais un test au début de tes prochaines séances.');
               setRuns([]); go('intro'); reload();
             }}>Enregistrer comme référence</button>
           )}
           {ref && offsetN != null && (
             <button class="primary block" onClick={async () => {
               await db.saveSettings({ ...settings, offsetN, rolldown: { ...ref, lastDate: new Date().toISOString(), lastS: mean! } });
-              setSaved('Correction appliquée à tes prochaines séances ✓');
+              setSaved('Correction appliquée à tes prochaines séances.');
               setRuns([]); go('intro'); reload();
             }}>Appliquer la correction</button>
           )}
@@ -165,7 +170,7 @@ export function Rolldown() {
       )}
 
       {ref && (
-        <ConfirmButton class="block" style="background:transparent;color:var(--bad);margin-top:18px" confirmLabel="Appuie encore pour effacer"
+        <ConfirmButton class="block text-danger" style="margin-top:18px" confirmLabel="Appuie encore pour effacer"
           onConfirm={async () => { await db.saveSettings({ ...settings, offsetN: 0, rolldown: undefined }); setRuns([]); go('intro'); reload(); }}>
           Effacer la référence et la correction
         </ConfirmButton>

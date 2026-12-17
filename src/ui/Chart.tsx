@@ -1,34 +1,42 @@
 import { useEffect, useRef } from 'preact/hooks';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
-import { fmtDuration } from './format';
+import { fmtDuration, fmtNum } from './format';
 
-interface Props { title: string; x: number[]; y: (number | null)[]; color: string; unit: string }
+/** `token` : nom de la couleur de la donnée dans le thème (ex. « --speed »). */
+interface Props { title: string; x: number[]; y: (number | null)[]; token: string; unit: string; decimals?: number }
 
-const axis = { stroke: '#8b93a3', grid: { stroke: '#2a303c', width: 1 }, ticks: { stroke: '#2a303c' } };
+const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-export function Chart({ title, x, y, color, unit }: Props) {
+export function Chart({ title, x, y, token, unit, decimals = 0 }: Props) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!el.current) return;
-    const width = el.current.clientWidth;
+    const color = css(token), ink = css('--ink-3'), line = css('--line');
+    const axis = { stroke: ink, grid: { stroke: line, width: 1 }, ticks: { show: false }, font: '12px Barlow, sans-serif' };
     const plot = new uPlot({
-      width, height: 150, legend: { show: false }, cursor: { drag: { x: false, y: false } },
+      width: el.current.clientWidth, height: 140, legend: { show: false }, cursor: { drag: { x: false, y: false } },
       scales: { x: { time: false } },
       axes: [
         { ...axis, values: (_u, vals) => vals.map((v) => fmtDuration(v)) },
-        { ...axis, size: 50 },
+        { ...axis, size: 44 },
       ],
-      series: [{}, { stroke: color, width: 2, fill: color + '22', spanGaps: false, points: { show: false } }],
+      series: [{}, { stroke: color, width: 2, fill: color + '26', spanGaps: false, points: { show: false } }],
     }, [x, y as number[]], el.current);
-    const onResize = () => plot.setSize({ width: el.current!.clientWidth, height: 150 });
+    const onResize = () => plot.setSize({ width: el.current!.clientWidth, height: 140 });
     addEventListener('resize', onResize);
     return () => { removeEventListener('resize', onResize); plot.destroy(); };
-  }, [x, y]);
+  }, [x, y, token]);
+  const vals = y.filter((v): v is number => v != null);
+  const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+  const max = vals.length ? Math.max(...vals) : 0;
   return (
     <div class="card">
-      <div class="small muted">{title} <span>({unit})</span></div>
-      <div ref={el} />
+      <div class="row" style="align-items:baseline">
+        <span class="list-title">{title}</span>
+        <span class="small muted">Moyenne <b class="num" style={`color:var(${token})`}>{fmtNum(avg, decimals)}</b> {unit}, max <b class="num">{fmtNum(max, decimals)}</b></span>
+      </div>
+      <div ref={el} style="margin-top:6px" />
     </div>
   );
 }

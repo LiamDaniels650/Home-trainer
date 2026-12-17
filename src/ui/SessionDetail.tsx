@@ -3,7 +3,9 @@ import { navigate } from '../app';
 import { ZONE_NAMES } from '../core/zones';
 import * as db from '../io/db';
 import { Chart } from './Chart';
-import { fmtDate, fmtDuration, fmtKm, fmtNum } from './format';
+import { fmtDay, fmtDuration, fmtKm, fmtNum, sessionTitle } from './format';
+import { Back, Stat } from './kit';
+import { Icon } from './Icon';
 import { useAsync } from './hooks';
 import type { ComponentChildren } from 'preact';
 import { ConfirmButton } from './ConfirmButton';
@@ -22,23 +24,33 @@ export function SessionDetail({ id, actions }: { id: string; actions?: (s: impor
     power: session.samples.map((s) => s.power),
   }, [session]);
   if (session === undefined) return null;
-  if (!session || !series) return <div><h1>Séance introuvable</h1><a href="#/historique">Retour</a></div>;
+  if (!session || !series) return <div><Back href="#/historique" label="Activités" /><h1>Activité introuvable</h1></div>;
   const m = session.summary;
   const zoneTotal = m.hrZonesS.reduce((a, b) => a + b, 0);
 
   return (
     <div>
-      <a href="#/historique" class="small muted">‹ Historique</a>
-      <h1 style="margin-top:6px">{fmtDate(session.startedAt)}</h1>
-      <div class="card grid2" style="grid-template-columns:1fr 1fr 1fr;row-gap:14px">
-        <div class="stat"><div class="v">{fmtDuration(m.durationS)}</div><div class="l">Durée</div></div>
-        <div class="stat"><div class="v">{fmtKm(m.distanceM)}</div><div class="l">km</div></div>
-        <div class="stat"><div class="v">{fmtNum(m.avgSpeed)}</div><div class="l">km/h moy.</div></div>
-        <div class="stat"><div class="v">{m.avgPower}</div><div class="l">W moy. (est.)</div></div>
-        <div class="stat"><div class="v">{m.maxPower}</div><div class="l">W max</div></div>
-        <div class="stat"><div class="v">{m.avgHr ?? '–'}</div><div class="l">FC moy.</div></div>
-        <div class="stat"><div class="v">{fmtNum(m.maxSpeed)}</div><div class="l">km/h max</div></div>
-        <div class="stat"><div class="v">{m.maxHr ?? '–'}</div><div class="l">FC max</div></div>
+      <Back href="#/historique" label="Activités" />
+      <div class="card" style="margin-top:8px">
+        <div class="activity-head">
+          <span class="avatar"><Icon name={session.route ? 'route' : session.workout ? 'target-arrow' : 'bike'} size={20} /></span>
+          <div>
+            <div class="activity-meta">{fmtDay(session.startedAt)}</div>
+            <div class="activity-meta">{session.route ? 'Route virtuelle' : session.workout ? 'Séance guidée' : 'Séance libre'}, Elite Novo Force</div>
+          </div>
+        </div>
+        <h1 style="margin:12px 0 14px">{sessionTitle(session)}</h1>
+        <div class="stats-grid">
+          <Stat label="Distance" value={fmtKm(m.distanceM)} unit="km" />
+          <Stat label="Durée" value={fmtDuration(m.durationS)} />
+          <Stat label="Vitesse moy." value={fmtNum(m.avgSpeed)} unit="km/h" />
+          <Stat label="Puissance moy." value={m.avgPower} unit="W" color="var(--power)" />
+          <Stat label="Puissance max" value={m.maxPower} unit="W" />
+          <Stat label="Énergie" value={Math.round((m.avgPower * m.durationS) / 1000)} unit="kJ" />
+          <Stat label="FC moy." value={m.avgHr ?? '–'} unit={m.avgHr != null ? 'bpm' : undefined} color="var(--hr)" />
+          <Stat label="FC max" value={m.maxHr ?? '–'} unit={m.maxHr != null ? 'bpm' : undefined} />
+          <Stat label="Vitesse max" value={fmtNum(m.maxSpeed)} unit="km/h" />
+        </div>
       </div>
 
       {actions?.(session, reload)}
@@ -49,24 +61,24 @@ export function SessionDetail({ id, actions }: { id: string; actions?: (s: impor
         const rt = session.route!;
         return (
           <div class="card">
-            <div class="small muted" style="margin-bottom:8px">Route : <b style="color:var(--text)">{rt.name}</b>{rt.completed ? ' · terminée ✓' : ''}</div>
-            <div class="grid2" style="grid-template-columns:1fr 1fr 1fr;margin-bottom:8px">
-              <div class="stat"><div class="v">{fmtKm(rt.routeDistM)}</div><div class="l">km sur la route</div></div>
-              <div class="stat"><div class="v">{Math.round(rt.gainDoneM)}</div><div class="l">m D+ grimpés</div></div>
-              <div class="stat"><div class="v">{Math.round((100 * rt.routeDistM) / rt.distanceM)} %</div><div class="l">de la route</div></div>
+            <div class="row"><span class="list-title">{rt.name}</span>{rt.completed && <span class="badge">Route terminée</span>}</div>
+            <div class="activity-stats" style="margin:10px 0 12px">
+              <Stat label="Sur la route" value={fmtKm(rt.routeDistM)} unit="km" />
+              <Stat label="Dénivelé" value={Math.round(rt.gainDoneM)} unit="m" color="var(--ele)" />
+              <Stat label="Parcourue" value={Math.round((100 * rt.routeDistM) / rt.distanceM)} unit="%" />
             </div>
             {rp.length >= 2 && <>
               <RouteProfile points={rp} height={70} />
               <div style="display:flex;justify-content:center;margin-top:8px"><RouteTrace points={rp} size={160} /></div>
             </>}
-            <div class="small muted" style="margin-top:6px">La distance en haut ({fmtKm(m.distanceM)} km) est celle mesurée par ton capteur de roue.</div>
+            <div class="small muted" style="margin-top:8px">La distance en haut ({fmtKm(m.distanceM)} km) est celle mesurée par ton capteur de roue.</div>
           </div>
         );
       })()}
 
       {session.workout && (
         <div class="card">
-          <div class="small muted" style="margin-bottom:8px">Séance guidée : <b style="color:var(--text)">{session.workout.name}</b> · FTP {session.workout.ftp} W</div>
+          <div class="row" style="margin-bottom:6px"><span class="list-title">Étapes</span><span class="small muted">FTP {session.workout.ftp} W</span></div>
           <div class="row small muted" style="padding:4px 0"><span style="flex:1">Étape</span><span style="width:52px;text-align:right">Durée</span><span style="width:58px;text-align:right">Cible</span><span style="width:58px;text-align:right">Réalisé</span><span style="width:40px;text-align:right">FC</span></div>
           {session.workout.steps.map((st, i) => {
             const r = session.workout!.results[i];
@@ -86,38 +98,38 @@ export function SessionDetail({ id, actions }: { id: string; actions?: (s: impor
         </div>
       )}
 
-      <Chart title="Vitesse" unit="km/h" x={series.x} y={series.speed} color="#3c9cff" />
-      {m.avgHr != null && <Chart title="Fréquence cardiaque" unit="bpm" x={series.x} y={series.hr} color="#ff4d5e" />}
-      <Chart title="Puissance estimée" unit="W" x={series.x} y={series.power} color="#ff6b2c" />
+      <Chart title="Puissance estimée" unit="W" x={series.x} y={series.power} token="--power" />
+      {m.avgHr != null && <Chart title="Fréquence cardiaque" unit="bpm" x={series.x} y={series.hr} token="--hr" />}
+      <Chart title="Vitesse" unit="km/h" x={series.x} y={series.speed} token="--speed" decimals={1} />
 
       {zoneTotal > 0 && (
         <div class="card">
-          <div class="small muted" style="margin-bottom:8px">Temps par zone cardio</div>
+          <span class="card-title">Zones cardio</span>
           {m.hrZonesS.map((s, i) => (
-            <div class="row small" style="margin:4px 0">
+            <div class="row small" style="margin:6px 0">
               <span style="width:110px">{ZONE_NAMES[i]}</span>
-              <span style="flex:1;background:var(--line);border-radius:4px;height:10px;overflow:hidden">
+              <span style="flex:1;background:var(--surface-2);border-radius:4px;height:10px;overflow:hidden">
                 <span style={`display:block;height:100%;width:${(100 * s) / zoneTotal}%;background:var(--z${i + 1})`} />
               </span>
-              <span style="width:52px;text-align:right">{fmtDuration(s)}</span>
+              <span class="num" style="width:52px;text-align:right">{fmtDuration(s)}</span>
             </div>
           ))}
         </div>
       )}
 
       <div class="card">
-        <div class="small muted" style="margin-bottom:8px">Meilleures puissances</div>
+        <span class="card-title">Meilleures puissances</span>
         <div class="grid2" style="grid-template-columns:repeat(4,1fr)">
           {(Object.keys(BEST_LABELS) as (keyof typeof BEST_LABELS)[]).map((k) => (
-            <div class="stat"><div class="v">{m.best[k] ?? '–'}</div><div class="l">{BEST_LABELS[k]}</div></div>
+            <Stat label={BEST_LABELS[k]} value={m.best[k] ?? '–'} unit={m.best[k] != null ? 'W' : undefined} />
           ))}
         </div>
       </div>
 
-      <ConfirmButton class="block" style="background:transparent;color:var(--bad)" confirmLabel="Appuie encore pour supprimer définitivement" onConfirm={async () => {
+      <ConfirmButton class="block text-danger" confirmLabel="Appuie encore pour supprimer définitivement" onConfirm={async () => {
         await db.deleteSession(session.id);
         navigate('/historique');
-      }}>Supprimer la séance</ConfirmButton>
+      }}>Supprimer l'activité</ConfirmButton>
     </div>
   );
 }

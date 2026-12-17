@@ -5,6 +5,8 @@ import { isStravaConnected, stravaAuthUrl } from '../io/strava';
 import { estimatePower } from '../core/power';
 import { useAsync } from './hooks';
 import { calibrationStatus } from './Rolldown';
+import { Back } from './kit';
+import { Icon } from './Icon';
 import { personalRecords } from '../core/stats';
 import { suggestFtp } from '../core/workout';
 import { ConfirmButton } from './ConfirmButton';
@@ -33,6 +35,7 @@ export function SettingsScreen({ notice }: { notice?: string }) {
 
   return (
     <div>
+      <Back href="#/progression" label="Profil" />
       <h1>Réglages</h1>
       {msg && <div class="banner small" onClick={() => setMsg('')}>{msg}</div>}
 
@@ -40,7 +43,7 @@ export function SettingsScreen({ notice }: { notice?: string }) {
       <div class="card">
         <label>Circonférence de la roue arrière (mm)</label>
         <input inputMode="numeric" value={s.circumferenceMm} onChange={(e) => save({ circumferenceMm: num(e.currentTarget, 1000, 3000, s.circumferenceMm) })} />
-        <div class="small muted" style="margin-top:6px">700×23c = 2096 · 700×25c = 2105 · 700×28c = 2136 · 700×32c = 2155. Le plus précis : marque le pneu, fais un tour de roue au sol et mesure.</div>
+        <div class="small muted" style="margin-top:6px">Repères : 2096 mm pour un pneu 700×23c, 2105 pour 25c, 2136 pour 28c, 2155 pour 32c. Le plus précis : marque le pneu, fais un tour de roue au sol et mesure.</div>
 
         <label>Niveau de résistance par défaut (manette)</label>
         <select value={s.defaultLevel} onChange={(e) => save({ defaultLevel: Number(e.currentTarget.value) })}>
@@ -51,7 +54,7 @@ export function SettingsScreen({ notice }: { notice?: string }) {
         <input inputMode="decimal" value={String(s.calib).replace('.', ',')} onChange={(e) => save({ calib: num(e.currentTarget, 0.5, 1.5, s.calib) })} />
         <div class="small muted" style="margin-top:6px">Exemple au niveau {s.defaultLevel} à 30 km/h : {estimatePower(30, s.defaultLevel, s.calib)} W estimés. Courbe officielle Elite pour le Novo Force. Laisse 1 si tu n'as pas de capteur de puissance pour comparer : garde surtout la même pression de pneu et le même serrage du rouleau d'une séance à l'autre.</div>
 
-        <label style="display:flex;align-items:center;gap:10px;color:var(--text)">
+        <label class="check-row">
           <input type="checkbox" style="width:22px;height:22px" checked={s.autoPause} onChange={(e) => save({ autoPause: e.currentTarget.checked })} />
           Pause automatique quand la roue s'arrête
         </label>
@@ -67,7 +70,7 @@ export function SettingsScreen({ notice }: { notice?: string }) {
       <h2>Étalonnage</h2>
       <div class="card">
         <div class="small">{calibrationStatus(s)}</div>
-        <a class="btn block" href="#/etalonnage">Faire un test de roue libre</a>
+        <a class="btn block" href="#/etalonnage"><Icon name="adjustments" size={18} /> Faire un test de roue libre</a>
         <div class="small muted" style="margin-top:8px">2 minutes en début de séance : l'app mesure si ton rouleau ou ton pneu freine plus ou moins que d'habitude, et corrige la puissance.</div>
       </div>
 
@@ -93,7 +96,7 @@ export function SettingsScreen({ notice }: { notice?: string }) {
       <div class="card">
         {connected ? (
           <>
-            <p style="margin-top:0">Connecté{s.strava?.athleteName ? ` en tant que ${s.strava.athleteName}` : ''} ✓</p>
+            <div class="list-row" style="padding-top:0"><span class="avatar on"><Icon name="check" size={18} /></span><span class="list-title">Connecté{s.strava?.athleteName ? ` en tant que ${s.strava.athleteName}` : ''}</span></div>
             <ConfirmButton class="block" confirmLabel="Confirmer la déconnexion" onConfirm={() => save({ strava: { clientId: s.strava!.clientId, clientSecret: s.strava!.clientSecret } })}>Déconnecter</ConfirmButton>
           </>
         ) : (
@@ -108,7 +111,7 @@ export function SettingsScreen({ notice }: { notice?: string }) {
             <input inputMode="numeric" value={s.strava?.clientId ?? ''} onChange={(e) => save({ strava: { clientId: e.currentTarget.value.trim(), clientSecret: s.strava?.clientSecret ?? '' } })} />
             <label>Client Secret</label>
             <input type="password" value={s.strava?.clientSecret ?? ''} onChange={(e) => save({ strava: { clientId: s.strava?.clientId ?? '', clientSecret: e.currentTarget.value.trim() } })} />
-            <button class="block" style="background:#fc4c02;color:#fff" disabled={!s.strava?.clientId || !s.strava?.clientSecret}
+            <button class="primary block" disabled={!s.strava?.clientId || !s.strava?.clientSecret}
               onClick={() => { location.href = stravaAuthUrl(s.strava!.clientId, redirectUri()); }}>Connecter à Strava</button>
             <div class="small muted" style="margin-top:8px">Ces codes restent uniquement sur ton iPhone.</div>
           </>
@@ -118,8 +121,9 @@ export function SettingsScreen({ notice }: { notice?: string }) {
       <h2>Sauvegarde</h2>
       <div class="card">
         <div class="small muted">Exporte régulièrement ton historique (dans Fichiers ou iCloud Drive) : si Bluefy est supprimé, les données le sont aussi.</div>
-        <button class="block" onClick={async () => shareFile(`home-trainer-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`, await db.exportAll(), 'application/json')}>Exporter la sauvegarde</button>
-        <label class="btn block" style="margin-top:10px;color:var(--text)">
+        <button class="block" onClick={async () => shareFile(`home-trainer-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`, await db.exportAll(), 'application/json')}><Icon name="download" size={18} /> Exporter la sauvegarde</button>
+        <label class="btn block" style="margin-top:10px">
+          <Icon name="upload" size={18} />
           Importer une sauvegarde
           <input type="file" accept="application/json,.json" style="display:none" onChange={async (e) => {
             const f = e.currentTarget.files?.[0];

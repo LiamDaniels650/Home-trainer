@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { toTcx } from '../core/tcx';
+import { Icon } from './Icon';
 import type { Session } from '../core/types';
 import * as db from '../io/db';
 import { shareFile } from '../io/files';
@@ -41,7 +42,7 @@ export function StravaActions({ session, reload }: { session: Session; reload: (
       const { activityId, duplicate } = await uploadSession(session, st);
       const saved = { ...session, stravaId: activityId };
       await db.saveSession(saved);
-      let text = duplicate ? 'Cette séance était déjà sur Strava ✓' : 'Séance envoyée sur Strava ✓';
+      let text = duplicate ? 'Cette séance était déjà sur Strava.' : 'Séance envoyée sur Strava.';
       if (session.route) {
         if (!(await makeVirtual(st, activityId, saved))) { reload(); return; }
         text += ' (Vélo virtuel)';
@@ -60,7 +61,7 @@ export function StravaActions({ session, reload }: { session: Session; reload: (
     setMsg(null);
     try {
       const st = await fresh();
-      if (await makeVirtual(st, session.stravaId!, session)) setMsg({ ok: true, text: 'Séance passée en Vélo virtuel ✓' });
+      if (await makeVirtual(st, session.stravaId!, session)) setMsg({ ok: true, text: 'Séance passée en Vélo virtuel.' });
       reload();
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
@@ -72,14 +73,14 @@ export function StravaActions({ session, reload }: { session: Session; reload: (
   return (
     <div class="card">
       {session.stravaId ? (
-        <a class="btn block" style="background:#fc4c02;color:#fff;margin-top:0" href={`https://www.strava.com/activities/${session.stravaId}`} target="_blank" rel="noopener">Voir sur Strava ›</a>
+        <a class="btn block" style="margin-top:0" href={`https://www.strava.com/activities/${session.stravaId}`} target="_blank" rel="noopener"><Icon name="arrow-up-right" size={18} /> Voir sur Strava</a>
       ) : (
-        <button class="block" style="background:#fc4c02;color:#fff;margin-top:0" disabled={busy} onClick={send}>{busy ? 'Envoi en cours…' : 'Envoyer sur Strava'}</button>
+        <button class="primary block" style="margin-top:0" disabled={busy} onClick={send}><Icon name="upload" size={18} /> {busy ? 'Envoi en cours…' : 'Envoyer sur Strava'}</button>
       )}
       {session.route && session.stravaId && !session.stravaVirtual && (
         <button class="block" disabled={busy} onClick={retryVirtual}>Passer en Vélo virtuel sur Strava</button>
       )}
-      <button class="block" onClick={() => shareFile(tcxName(session), toTcx(session), 'application/vnd.garmin.tcx+xml')}>Exporter .tcx</button>
+      <button class="block" onClick={() => shareFile(tcxName(session), toTcx(session), 'application/vnd.garmin.tcx+xml')}><Icon name="download" size={18} /> Exporter le fichier .tcx</button>
       {msg && <p class="small" style={`color:${msg.ok ? 'var(--ok)' : 'var(--bad)'};margin:10px 0 0`}>{msg.text}</p>}
     </div>
   );

@@ -3,10 +3,13 @@ import type { Workout } from '../core/types';
 import { KIND_LABELS, PRESETS, targetWatts, totalDuration } from '../core/workout';
 import * as db from '../io/db';
 import { ConfirmButton } from './ConfirmButton';
-import { fmtDuration } from './format';
+import { fmtDuration, fmtHM } from './format';
 import { useAsync } from './hooks';
 import { activeRide, setPendingWorkout } from './ride';
-import { WorkoutProfile } from './WorkoutProfile';
+import { WorkoutProfile, pctColor } from './WorkoutProfile';
+import { Back, Stat } from './kit';
+import { Icon } from './Icon';
+import { useState } from 'preact/hooks';
 import { RouteSection } from './Routes';
 
 export async function findWorkout(id: string): Promise<Workout | undefined> {
@@ -14,28 +17,40 @@ export async function findWorkout(id: string): Promise<Workout | undefined> {
 }
 
 function Card({ w }: { w: Workout }) {
+  const peak = Math.max(...w.steps.map((s) => s.pct));
+  const work = w.steps.filter((s) => s.kind === 'work').length;
   return (
-    <a class="card" style="display:block;color:inherit;text-decoration:none" href={'#/seances/' + encodeURIComponent(w.id)}>
-      <div class="row"><b>{w.name}</b><span class="muted small">{fmtDuration(totalDuration(w.steps))}</span></div>
-      <div style="margin-top:8px"><WorkoutProfile steps={w.steps} height={36} /></div>
+    <a class="card activity" href={'#/seances/' + encodeURIComponent(w.id)}>
+      <div class="row"><span class="list-title">{w.name}</span><span class="muted small" style="white-space:nowrap">{fmtHM(totalDuration(w.steps))}</span></div>
+      <div class="small muted" style="margin:2px 0 10px">{work > 1 ? `${work} efforts, ` : ''}jusqu'à {peak} % de ta FTP</div>
+      <WorkoutProfile steps={w.steps} height={40} />
     </a>
   );
 }
 
+let lastView: 'guidees' | 'routes' = 'guidees';
+
 export function WorkoutList() {
   const [mine] = useAsync(() => db.listWorkouts());
+  const [view, setView] = useState(lastView);
+  const show = (v: typeof view) => { lastView = v; setView(v); };
   return (
     <div>
       <h1>Séances</h1>
-      <p class="small muted" style="margin:-8px 0 8px"><a href="#/seances" onClick={(e) => { e.preventDefault(); document.querySelector('#routes-anchor')?.scrollIntoView({ behavior: 'smooth' }); }}>Aller aux routes ↓</a></p>
-      <h2 style="margin-top:0">Séances guidées</h2>
-      <p class="small muted" style="margin-top:-8px">L'app te donne la puissance cible et la vitesse à tenir à ton niveau de résistance.</p>
-      <button class="primary block" onClick={() => navigate('/seances/nouvelle')}>Créer une séance</button>
-      {!!mine?.length && <h2>Mes séances</h2>}
-      {mine?.map((w) => <Card w={w} />)}
-      <h2>Séances prêtes à l'emploi</h2>
-      {PRESETS.map((w) => <Card w={w} />)}
-      <RouteSection />
+      <div class="segmented" role="tablist">
+        <button role="tab" aria-selected={view === 'guidees'} class={view === 'guidees' ? 'on' : ''} onClick={() => show('guidees')}>Séances guidées</button>
+        <button role="tab" aria-selected={view === 'routes'} class={view === 'routes' ? 'on' : ''} onClick={() => show('routes')}>Routes</button>
+      </div>
+      {view === 'guidees' ? (
+        <>
+          <p class="small muted">L'app affiche la puissance cible et la vitesse à tenir à ton niveau de manette.</p>
+          <button class="primary block" onClick={() => navigate('/seances/nouvelle')}><Icon name="plus" size={18} /> Créer une séance</button>
+          {!!mine?.length && <h2>Mes séances</h2>}
+          {mine?.map((w) => <Card w={w} />)}
+          <h2>Prêtes à l'emploi</h2>
+          {PRESETS.map((w) => <Card w={w} />)}
+        </>
+      ) : <RouteSection />}
     </div>
   );
 }
@@ -44,34 +59,40 @@ export function WorkoutDetail({ id }: { id: string }) {
   const [data] = useAsync(async () => ({ w: await findWorkout(id), st: await db.getSettings() }), [id]);
   if (!data) return null;
   const { w, st } = data;
-  if (!w) return <div><h1>Séance introuvable</h1><a href="#/seances">Retour</a></div>;
+  if (!w) return <div><Back href="#/seances" label="Séances" /><h1>Séance introuvable</h1></div>;
   return (
     <div>
-      <a href="#/seances" class="small muted">‹ Séances</a>
-      <h1 style="margin-top:6px">{w.name}</h1>
+      <Back href="#/seances" label="Séances" />
+      <h1>{w.name}</h1>
       <div class="card">
-        <div class="row small muted" style="margin-bottom:8px"><span>{fmtDuration(totalDuration(w.steps))}</span><span>FTP {st.ftp} W</span></div>
+        <div class="activity-stats" style="margin-bottom:12px">
+          <Stat label="Durée" value={fmtHM(totalDuration(w.steps))} />
+          <Stat label="Étapes" value={w.steps.length} />
+          <Stat label="Ta FTP" value={st.ftp} unit="W" />
+        </div>
         <WorkoutProfile steps={w.steps} height={70} />
       </div>
-      <button class="primary block" disabled={!!activeRide()} onClick={() => { setPendingWorkout(w); navigate('/connexion'); }}>
+      <button class="primary block big-cta" disabled={!!activeRide()} onClick={() => { setPendingWorkout(w); navigate('/connexion'); }}>
         {activeRide() ? 'Une séance est déjà en cours' : 'Lancer cette séance'}
       </button>
-      <div class="card" style="margin-top:12px">
-        {w.steps.map((s, i) => (
-          <div class="row small" style="padding:6px 0;border-bottom:1px solid var(--line)">
-            <span style="width:22px" class="muted">{i + 1}</span>
+      <h2>Étapes</h2>
+      <div class="card">
+        {w.steps.map((s) => (
+          <div class="table-row">
+            <span class="dot" style={`background:${pctColor(s.pct)}`} />
             <span style="flex:1">{KIND_LABELS[s.kind]}</span>
-            <span style="width:60px;text-align:right">{fmtDuration(s.durationS)}</span>
-            <span style="width:90px;text-align:right"><b>{targetWatts(s.pct, st.ftp)} W</b> <span class="muted">{s.pct}%</span></span>
+            <span class="num" style="width:56px;text-align:right">{fmtDuration(s.durationS)}</span>
+            <span class="num" style="width:64px;text-align:right"><b>{targetWatts(s.pct, st.ftp)}</b> W</span>
+            <span class="muted small" style="width:40px;text-align:right">{s.pct} %</span>
           </div>
         ))}
       </div>
-      <div class="grid2">
-        <button class="block" onClick={() => navigate('/seances/nouvelle?from=' + encodeURIComponent(w.id))}>{w.builtin ? 'Copier et modifier' : 'Dupliquer'}</button>
-        {!w.builtin && <button class="block" onClick={() => navigate('/seances/modifier/' + encodeURIComponent(w.id))}>Modifier</button>}
+      <div class={w.builtin ? '' : 'grid2'}>
+        <button class="block" onClick={() => navigate('/seances/nouvelle?from=' + encodeURIComponent(w.id))}><Icon name="copy" size={18} /> {w.builtin ? 'Copier et modifier' : 'Dupliquer'}</button>
+        {!w.builtin && <button class="block" onClick={() => navigate('/seances/modifier/' + encodeURIComponent(w.id))}><Icon name="pencil" size={18} /> Modifier</button>}
       </div>
       {!w.builtin && (
-        <ConfirmButton class="block" style="background:transparent;color:var(--bad)" confirmLabel="Appuie encore pour supprimer" onConfirm={async () => {
+        <ConfirmButton class="block text-danger" confirmLabel="Appuie encore pour supprimer" onConfirm={async () => {
           await db.deleteWorkout(w.id);
           navigate('/seances');
         }}>Supprimer cette séance</ConfirmButton>

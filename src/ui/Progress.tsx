@@ -1,23 +1,12 @@
 import { personalRecords, weeklyTotals } from '../core/stats';
-import type { Session, Totals } from '../core/types';
+import type { Session } from '../core/types';
 import * as db from '../io/db';
-import { fmtDuration, fmtKm } from './format';
+import { fmtHM, fmtKm } from './format';
+import { Icon } from './Icon';
+import { Stat } from './kit';
 import { useAsync } from './hooks';
 
 const LABELS = { '5': '5 secondes', '60': '1 minute', '300': '5 minutes', '1200': '20 minutes' } as const;
-
-function TotalsCard({ title, t }: { title: string; t: Totals }) {
-  return (
-    <>
-      <h2>{title}</h2>
-      <div class="card grid2" style="grid-template-columns:1fr 1fr 1fr">
-        <div class="stat"><div class="v">{t.count}</div><div class="l">Séances</div></div>
-        <div class="stat"><div class="v">{fmtDuration(t.durationS)}</div><div class="l">Durée</div></div>
-        <div class="stat"><div class="v">{fmtKm(t.distanceM, 1)}</div><div class="l">km</div></div>
-      </div>
-    </>
-  );
-}
 
 /** Durée par semaine sur les 8 dernières semaines (barres). */
 function WeeksChart({ sessions }: { sessions: Session[] }) {
@@ -25,17 +14,20 @@ function WeeksChart({ sessions }: { sessions: Session[] }) {
   const weeks = Array.from({ length: 8 }, (_, i) => {
     // dimanche de la semaine visée : la semaine entière (lundi → dimanche) est comptée
     const sunday = new Date(now); sunday.setDate(now.getDate() - 7 * (7 - i) + (6 - ((now.getDay() + 6) % 7)));
-    return weeklyTotals(sessions.filter((s) => new Date(s.startedAt) <= endOfDay(sunday)), sunday).week;
+    const monday = new Date(sunday); monday.setDate(sunday.getDate() - 6);
+    return { t: weeklyTotals(sessions.filter((s) => new Date(s.startedAt) <= endOfDay(sunday)), sunday).week, monday };
   });
-  const max = Math.max(3600, ...weeks.map((w) => w.durationS));
+  const max = Math.max(3600, ...weeks.map((w) => w.t.durationS));
+  const avg = weeks.slice(0, 7).reduce((a, w) => a + w.t.durationS, 0) / 7;
   return (
     <div class="card">
-      <div class="small muted" style="margin-bottom:8px">Durée par semaine (8 semaines)</div>
-      <div style="display:flex;align-items:flex-end;gap:6px;height:110px">
+      <div class="row" style="align-items:baseline"><span class="list-title">8 dernières semaines</span><span class="small muted">Moyenne {fmtHM(avg)} par semaine</span></div>
+      <div class="weeks">
         {weeks.map((w, i) => (
-          <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%">
-            <div class="small muted" style="font-size:10px">{w.durationS ? Math.round(w.durationS / 60) + '′' : ''}</div>
-            <div style={`width:100%;border-radius:4px 4px 0 0;background:${i === 7 ? 'var(--accent)' : 'var(--z2)'};height:${(85 * w.durationS) / max}%`} />
+          <div class={'wk-col' + (i === 7 ? ' now' : '')}>
+            <span class="wk-val">{w.t.durationS ? fmtHM(w.t.durationS) : ''}</span>
+            <div class="wk-bar" style={`height:${w.t.durationS ? Math.max(4, (100 * w.t.durationS) / max) : 0}%`} />
+            <span class="wk-lab">{i === 7 ? 'Cette sem.' : w.monday.toLocaleDateString('fr-FR', { day: 'numeric', month: 'numeric' })}</span>
           </div>
         ))}
       </div>
@@ -47,24 +39,62 @@ function endOfDay(d: Date) { const e = new Date(d); e.setHours(23, 59, 59, 999);
 
 export function Progress() {
   const [sessions] = useAsync(() => db.listSessions());
-  if (!sessions) return null;
+  const [settings] = useAsync(() => db.getSettings());
+  if (!sessions || !settings) return null;
   const { week, month } = weeklyTotals(sessions, new Date());
   const rec = personalRecords(sessions);
+  const all = sessions.reduce((a, s) => ({ d: a.d + s.summary.distanceM, t: a.t + s.summary.durationS }), { d: 0, t: 0 });
   return (
     <div>
-      <h1>Progression</h1>
-      <TotalsCard title="Cette semaine" t={week} />
-      <TotalsCard title="Ce mois-ci" t={month} />
+      <div class="row">
+        <h1>Profil</h1>
+        <a href="#/parametres" class="icon-link" aria-label="Réglages"><Icon name="settings" size={26} /></a>
+      </div>
+      <div class="card">
+        <div class="activity-stats">
+          <Stat label="FTP" value={settings.ftp} unit="W" color="var(--power)" />
+          <Stat label="Activités" value={sessions.length} />
+          <Stat label="Au total" value={fmtKm(all.d, 0)} unit="km" />
+          <Stat label="Temps" value={fmtHM(all.t)} />
+        </div>
+      </div>
+      <div class="card">
+        <span class="card-title">Cette semaine</span>
+        <div class="activity-stats">
+          <Stat label="Activités" value={week.count} />
+          <Stat label="Durée" value={fmtHM(week.durationS)} />
+          <Stat label="Distance" value={fmtKm(week.distanceM, 1)} unit="km" />
+        </div>
+      </div>
+      <div class="card">
+        <span class="card-title">Ce mois-ci</span>
+        <div class="activity-stats">
+          <Stat label="Activités" value={month.count} />
+          <Stat label="Durée" value={fmtHM(month.durationS)} />
+          <Stat label="Distance" value={fmtKm(month.distanceM, 1)} unit="km" />
+        </div>
+      </div>
       <WeeksChart sessions={sessions} />
-      <h2>Records de puissance (estimée)</h2>
+      <h2>Records de puissance</h2>
       <div class="card">
         {(Object.keys(LABELS) as (keyof typeof LABELS)[]).map((k) => (
-          <div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)">
-            <span>{LABELS[k]}</span>
-            {rec[k] ? <a href={'#/historique/' + rec[k]!.sessionId} style="color:var(--accent);font-weight:700;text-decoration:none">{rec[k]!.watts} W ›</a> : <span class="muted">–</span>}
-          </div>
+          rec[k] ? (
+            <a class="list-row link-row" href={'#/historique/' + rec[k]!.sessionId}>
+              <span class="avatar on"><Icon name="trophy" size={18} /></span>
+              <span style="flex:1" class="list-title">{LABELS[k]}</span>
+              <span class="num" style="font-size:22px;font-weight:700;color:var(--ink)">{rec[k]!.watts}<span class="unit">W</span></span>
+              <Icon name="chevron-right" size={18} class="muted" />
+            </a>
+          ) : (
+            <div class="list-row">
+              <span class="avatar"><Icon name="trophy" size={18} /></span>
+              <span style="flex:1" class="list-title">{LABELS[k]}</span>
+              <span class="muted">Pas encore</span>
+            </div>
+          )
         ))}
       </div>
+      <p class="small muted" style="text-align:center">Puissances estimées à partir de la courbe Elite du Novo Force.</p>
     </div>
   );
 }
