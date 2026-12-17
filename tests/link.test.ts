@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { SensorLink, type LinkDevice } from '../src/io/link';
 
 class FakeDevice implements LinkDevice {
@@ -168,4 +168,37 @@ test('retour de veille : pas de fausse coupure', async () => {
   // mais un vrai silence est toujours détecté ensuite
   await vi.advanceTimersByTimeAsync(9000);
   expect(states.at(-1)).toBe('reconnexion');
+});
+
+describe('journal de la liaison', () => {
+  let log: [string, Record<string, unknown> | undefined][];
+  beforeEach(() => {
+    log = [];
+    link = new SensorLink(dev, opts, { onData: () => data++, onState: (s) => states.push(s), onEvent: (type, detail) => log.push([type, detail]) });
+  });
+
+  test('connexion, coupure par la ceinture, reconnexion avec la durée de la coupure', async () => {
+    await link.start();
+    dev.drop();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(log.map((e) => e[0])).toEqual(['connecte', 'coupure', 'reconnecte']);
+    expect(log[1][1]).toEqual({ cause: 'appareil' });
+    expect(log[2][1]).toEqual({ apresS: 2 });
+  });
+
+  test("silence détecté par l'app, échecs de reconnexion avec le message", async () => {
+    await link.start();
+    dev.mode = 'fail';
+    await vi.advanceTimersByTimeAsync(9000); // > 8 s sans données
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(log.map((e) => e[0])).toEqual(['connecte', 'coupure', 'echec']);
+    expect(log[1][1]).toMatchObject({ cause: 'silence' });
+    expect(log[2][1]).toEqual({ message: 'échec' });
+  });
+
+  test('arrêt demandé', async () => {
+    await link.start();
+    link.stop();
+    expect(log.at(-1)![0]).toBe('arret');
+  });
 });

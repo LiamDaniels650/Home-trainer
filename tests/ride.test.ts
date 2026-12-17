@@ -9,7 +9,7 @@ vi.mock('../src/io/db', () => ({
   saveSession: async (s: unknown) => { if (store.failSave) throw new Error('quota'); store.sessions.push(s); },
 }));
 vi.mock('../src/io/ble', () => ({
-  getSensors: () => ({ onCsc: () => () => {}, onHr: () => () => {}, onState: () => () => {}, state: () => 'connecte' }),
+  getSensors: () => ({ onCsc: () => () => {}, onHr: () => () => {}, onState: () => () => {}, onLog: () => () => {}, state: () => 'connecte' }),
 }));
 vi.mock('../src/io/wakelock', () => ({ releaseAwake: () => { store.released++; } }));
 

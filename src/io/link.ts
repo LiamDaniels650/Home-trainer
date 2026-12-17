@@ -22,6 +22,8 @@ export interface LinkOptions {
 export interface LinkEvents {
   onData(dv: DataView): void;
   onState(s: SensorState): void;
+  /** journal : connecte, coupure (cause appareil/silence), echec, reconnecte (apresS), arret */
+  onEvent?(type: 'connecte' | 'coupure' | 'echec' | 'reconnecte' | 'arret', detail?: Record<string, unknown>): void;
 }
 
 /**
@@ -37,9 +39,11 @@ export class SensorLink {
   private lastDataAt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private watchdog: ReturnType<typeof setInterval> | undefined;
+  /** début de la coupure en cours (pour le journal) */
+  private lostAt = 0;
 
   constructor(private dev: LinkDevice, private opts: LinkOptions, private ev: LinkEvents) {
-    dev.onDisconnected(() => this.lost());
+    dev.onDisconnected(() => this.lost('appareil'));
   }
 
   /** Première connexion (après le choix de l'appareil). Rejette si elle échoue : pas de nouvelle tentative. */
@@ -58,9 +62,11 @@ export class SensorLink {
       throw e;
     }
     this.connected();
+    this.ev.onEvent?.('connecte');
   }
 
   stop(): void {
+    if (this.wanted) this.ev.onEvent?.('arret');
     this.wanted = false;
     this.generation++;
     clearTimeout(this.retryTimer);
@@ -104,16 +110,20 @@ export class SensorLink {
       lastTick = now;
       if (asleep) { this.lastDataAt = now; return; }
       if (this.state === 'connecte' && now - this.lastDataAt > this.opts.watchdogMs) {
+        const silenceS = Math.round((now - this.lastDataAt) / 1000);
+        // cause notée avant de couper : l'événement de coupure qui suit ne doit pas être attribué à la ceinture
+        this.lost('silence', silenceS);
         this.dev.close();
-        this.lost();
       }
     }, 1000);
   }
 
   /** Connexion perdue (événement de l'appareil ou chien de garde). */
-  private lost() {
+  private lost(cause: 'appareil' | 'silence', silenceS?: number) {
     if (!this.wanted || this.state !== 'connecte') return;
     this.dropouts++;
+    this.lostAt = Date.now();
+    this.ev.onEvent?.('coupure', silenceS != null ? { cause, silenceS } : { cause });
     clearInterval(this.watchdog);
     this.set('reconnexion');
     this.schedule();
@@ -131,8 +141,9 @@ export class SensorLink {
     if (!this.wanted) return;
     try {
       await this.open();
-    } catch {
+    } catch (e) {
       if (!this.wanted) return;
+      this.ev.onEvent?.('echec', { message: (e as Error)?.message ?? String(e) });
       this.dev.close();
       this.schedule();
       return;
@@ -142,5 +153,6 @@ export class SensorLink {
       return;
     }
     this.connected();
+    this.ev.onEvent?.('reconnecte', { apresS: Math.round((Date.now() - this.lostAt) / 1000) });
   }
 }

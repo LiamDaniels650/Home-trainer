@@ -5,6 +5,7 @@ import { DEFAULT_INERTIA_KG, dynamicPowerSeries } from '../core/dynamics';
 import { equivalentMass } from '../core/rolldown';
 import { stepResults } from '../core/workout';
 import type { Draft, Route, Sample, Session, SessionRoute, Workout } from '../core/types';
+import type { LogEntry } from '../core/sensorlog';
 
 export interface StravaSettings {
   clientId: string;
@@ -259,6 +260,13 @@ export async function importAll(json: string): Promise<{ added: number; skipped:
       clean.workout = { ...(typeof s.workout.id === 'string' ? { id: s.workout.id } : {}), name: s.workout.name, ftp: s.workout.ftp, steps: s.workout.steps, results: stepResults(samples, s.workout.steps) };
     }
     if (isSessionRoute(s.route)) clean.route = s.route;
+    if (Array.isArray(s.sensorLog)) {
+      const log = (s.sensorLog as unknown[]).filter((e): e is LogEntry => {
+        const x = e as LogEntry;
+        return !!x && isNum(x.at) && typeof x.kind === 'string' && typeof x.type === 'string';
+      });
+      if (log.length) clean.sensorLog = log;
+    }
     await sessions.put(clean);
     added++;
   }

@@ -5,6 +5,7 @@ import * as db from '../io/db';
 import { Chart } from './Chart';
 import { fmtDay, fmtDuration, fmtKm, fmtNum, sessionTitle } from './format';
 import { Back, Stat } from './kit';
+import { SensorLogCard } from './SensorLogCard';
 import { sessionLoad } from '../core/stats';
 import { aerobicEfficiency, ftpFromRamp, intensity } from '../core/metrics';
 import { Icon } from './Icon';
@@ -125,6 +126,8 @@ export function SessionDetail({ id, actions }: { id: string; actions?: (s: impor
       <Chart title="Puissance estimée" unit="W" x={series.x} y={series.power} token="--power" />
       {m.avgHr != null && <Chart title="Fréquence cardiaque" unit="bpm" x={series.x} y={series.hr} token="--hr" />}
       <Chart title="Vitesse" unit="km/h" x={series.x} y={series.speed} token="--speed" decimals={1} />
+
+      {session.sensorLog && <SensorLogCard log={session.sensorLog} />}
 
       {zoneTotal > 0 && (
         <div class="card">

@@ -317,3 +317,13 @@ test('résumé : puissance normalisée', () => {
   ride(r, 40);
   expect(r.finish().summary.np).toBe(184);
 });
+
+test('journal des capteurs : gardé dans le brouillon et la séance', () => {
+  const r = new Recorder(opts);
+  r.addLog({ at: 0, kind: 'hr', type: 'connecte' });
+  ride(r, 2);
+  r.addLog({ at: 2, kind: 'hr', type: 'contact_perdu' });
+  const back = Recorder.restore(JSON.parse(JSON.stringify(r.toDraft())));
+  back.addLog({ at: 5, kind: 'hr', type: 'contact_ok' });
+  expect(back.finish().sensorLog!.map((e) => e.type)).toEqual(['connecte', 'contact_perdu', 'contact_ok']);
+});

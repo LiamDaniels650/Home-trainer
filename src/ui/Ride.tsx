@@ -134,7 +134,7 @@ export function Ride() {
         <div class="stat big"><div class="v" style="color:var(--power)">{v.power}<small>W</small></div><div class="l">Puissance estimée</div></div>
         <div class="stat big">
           <div class="v" style={`color:${zone != null ? `var(--z${zone + 1})` : 'var(--hr)'}`}>{v.hr ?? '–'}{v.hr != null && <small>bpm</small>}</div>
-          <div class="l">{zone != null ? ZONE_NAMES[zone] : v.hrState === 'deconnecte' ? 'Cardio non connectée' : 'Fréquence cardiaque'}</div>
+          <div class="l" style={v.hrContactLost ? 'color:var(--warn)' : ''}>{v.hrContactLost ? 'Contact perdu : humidifie les électrodes' : zone != null ? ZONE_NAMES[zone] : v.hrState === 'deconnecte' ? 'Cardio non connectée' : 'Fréquence cardiaque'}</div>
         </div>
         <div class="stat big level">
           <div class="l">Niveau de la manette</div>

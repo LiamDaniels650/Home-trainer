@@ -1,5 +1,6 @@
 import { parseCsc } from '../core/csc';
-import { parseHr } from '../core/hr';
+import { parseHrFull, type SkinContact } from '../core/hr';
+import type { LogEntry } from '../core/sensorlog';
 import { powerExact } from '../core/power';
 import { SensorLink, type LinkDevice, type LinkOptions } from './link';
 
@@ -24,7 +25,9 @@ export interface Sensors {
   /** nombre de coupures depuis la connexion */
   dropouts(kind: SensorKind): number;
   onCsc(cb: (r: WheelData) => void): () => void;
-  onHr(cb: (bpm: number) => void): () => void;
+  onHr(cb: (bpm: number, contact: SkinContact) => void): () => void;
+  /** journal de la liaison : connecte, coupure, echec, reconnecte, arret */
+  onLog(cb: (kind: SensorKind, type: LogEntry['type'], detail?: LogEntry['detail']) => void): () => void;
   onState(cb: (kind: SensorKind, state: SensorState) => void): () => void;
 }
 
@@ -56,15 +59,17 @@ abstract class BaseSensors implements Sensors {
   protected states: Record<SensorKind, SensorState> = { speed: 'deconnecte', hr: 'deconnecte', cadence: 'deconnecte' };
   protected names: Partial<Record<SensorKind, string>> = {};
   protected csc = new Emitter<[WheelData]>();
-  protected hr = new Emitter<[number]>();
+  protected hr = new Emitter<[number, SkinContact]>();
   protected st = new Emitter<[SensorKind, SensorState]>();
+  protected logs = new Emitter<[SensorKind, LogEntry['type'], LogEntry['detail'] | undefined]>();
+  onLog(cb: (k: SensorKind, t: LogEntry['type'], d?: LogEntry['detail']) => void) { return this.logs.on(cb); }
   abstract connect(kind: SensorKind): Promise<void>;
   abstract disconnect(kind: SensorKind): void;
   dropouts(_k: SensorKind): number { return 0; }
   state(k: SensorKind) { return this.states[k]; }
   deviceName(k: SensorKind) { return this.names[k]; }
   onCsc(cb: (r: WheelData) => void) { return this.csc.on(cb); }
-  onHr(cb: (bpm: number) => void) { return this.hr.on(cb); }
+  onHr(cb: (bpm: number, contact: SkinContact) => void) { return this.hr.on(cb); }
   onState(cb: (k: SensorKind, s: SensorState) => void) { return this.st.on(cb); }
   protected set(k: SensorKind, s: SensorState) { if (this.states[k] === s) return; this.states[k] = s; this.st.emit(k, s); }
 }
@@ -115,7 +120,7 @@ class WebBluetoothSensors extends BaseSensors {
     this.names[kind] = device.name;
     const link = new SensorLink(new WebDevice(device, kind), LINK_OPTS[kind], {
       onData: (dv) => {
-        if (kind === 'hr') this.hr.emit(parseHr(dv));
+        if (kind === 'hr') { const h = parseHrFull(dv); this.hr.emit(h.bpm, h.contact); }
         else {
           const r = parseCsc(dv);
           if (r.wheelRevs != null || r.crankRevs != null) this.csc.emit(r);
@@ -123,6 +128,7 @@ class WebBluetoothSensors extends BaseSensors {
       },
       // une ancienne liaison (remplacée ou arrêtée) ne doit plus changer l'état affiché
       onState: (st) => { if (this.links[kind] === link) this.set(kind, st); },
+      onEvent: (type, detail) => { if (this.links[kind] === link) this.logs.emit(kind, type, detail as LogEntry['detail']); },
     });
     this.links[kind] = link;
     await link.start();
@@ -153,6 +159,8 @@ class SimulatedSensors extends BaseSensors {
   private lastRev = 0; // s
   private v = 30 / 3.6; // m/s
   private crank = 0;
+  private hrMuteUntil = 0;
+  private noContactUntil = 0;
   private crankLast = 0;
   private mode: { kind: 'normal' } | { kind: 'fixed'; kmh: number } | { kind: 'coast'; offsetN: number } = { kind: 'normal' };
 
@@ -161,6 +169,17 @@ class SimulatedSensors extends BaseSensors {
     (window as unknown as { __sim: unknown }).__sim = {
       speed: (kmh: number | null) => { this.mode = kmh == null ? { kind: 'normal' } : { kind: 'fixed', kmh }; },
       coast: (offsetN = 0) => { this.mode = { kind: 'coast', offsetN }; },
+      /** la ceinture se tait pendant n secondes (sans coupure Bluetooth) */
+      hrGap: (n: number) => { this.hrMuteUntil = Date.now() + n * 1000; },
+      /** perte de contact de peau pendant n secondes (0 bpm, contact perdu) */
+      hrContact: (n: number) => { this.noContactUntil = Date.now() + n * 1000; },
+      /** coupure Bluetooth du capteur pendant n secondes */
+      drop: (kind: SensorKind, n: number) => {
+        if (this.states[kind] !== 'connecte') return;
+        this.logs.emit(kind, 'coupure', { cause: 'appareil' });
+        this.set(kind, 'reconnexion');
+        setTimeout(() => { this.set(kind, 'connecte'); this.logs.emit(kind, 'reconnecte', { apresS: n }); }, n * 1000);
+      },
     };
   }
 
@@ -198,6 +217,7 @@ class SimulatedSensors extends BaseSensors {
     await new Promise((r) => setTimeout(r, 300));
     this.names[kind] = kind === 'speed' ? 'Capteur simulé' : kind === 'cadence' ? 'Cadence simulée' : 'Ceinture simulée';
     this.set(kind, 'connecte');
+    this.logs.emit(kind, 'connecte', undefined);
     const start = Date.now();
     if (kind === 'speed') {
       this.timers.speed = setInterval(() => this.second(start), 1000);
@@ -205,13 +225,17 @@ class SimulatedSensors extends BaseSensors {
       // la cadence simulée est envoyée avec la vitesse
     } else {
       this.timers.hr = setInterval(() => {
-        this.hr.emit(Math.round(140 + 10 * Math.sin((Date.now() - start) / 30000) + (Math.random() - 0.5) * 3));
+        const now = Date.now();
+        if (now < this.hrMuteUntil || this.states.hr !== 'connecte') return;
+        if (now < this.noContactUntil) { this.hr.emit(0, 'perdu'); return; }
+        this.hr.emit(Math.round(140 + 10 * Math.sin((now - start) / 30000) + (Math.random() - 0.5) * 3), 'ok');
       }, 1000);
     }
   }
 
   disconnect(kind: SensorKind): void {
     clearInterval(this.timers[kind]);
+    if (this.states[kind] !== 'deconnecte') this.logs.emit(kind, 'arret', undefined);
     this.set(kind, 'deconnecte');
   }
 }

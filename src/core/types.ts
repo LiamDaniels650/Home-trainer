@@ -1,3 +1,5 @@
+import type { LogEntry } from './sensorlog';
+
 export interface CscReading {
   wheelRevs?: number;
   wheelTime?: number;
@@ -64,6 +66,8 @@ export interface Session {
   stravaVirtual?: boolean;
   workout?: SessionWorkout;
   route?: SessionRoute;
+  /** journal des capteurs (connexions, coupures, contact de la ceinture…) */
+  sensorLog?: LogEntry[];
 }
 
 export interface SessionRoute {
@@ -112,6 +116,7 @@ export interface Draft {
   powerModel?: number;
   offsetN?: number;
   inertiaKg?: number;
+  sensorLog?: LogEntry[];
 }
 
 export interface Totals {

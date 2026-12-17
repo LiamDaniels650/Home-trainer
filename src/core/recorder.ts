@@ -1,6 +1,7 @@
 import { POWER_MODEL, bestAverage } from './power';
 import { DEFAULT_INERTIA_KG, dynamicPower } from './dynamics';
 import { normalizedPower } from './metrics';
+import type { LogEntry } from './sensorlog';
 import { BEST_KEYS, type Draft, type Route, type RouteState, type Sample, type Session, type Summary, type Workout } from './types';
 import { climb, gradeAt, positionAt } from './gpx';
 import { advanceSpeed } from './physics';
@@ -53,6 +54,7 @@ export class Recorder {
   private rs: RouteState | undefined;
   /** vitesses des 2 dernières secondes enregistrées (puissance dynamique) */
   private recent: number[] = [];
+  private log: LogEntry[] = [];
 
   constructor(private opts: RecorderOptions) {
     this.id = opts.id ?? newId();
@@ -77,6 +79,9 @@ export class Recorder {
   get inertiaKg(): number { return this.opts.inertiaKg ?? DEFAULT_INERTIA_KG; }
 
   setLevel(n: number): void { this.level = Math.min(8, Math.max(1, Math.round(n))); }
+  addLog(e: LogEntry): void { this.log.push(e); }
+  get sensorLog(): LogEntry[] { return this.log; }
+
   pause(): void { this.manualPause = true; this.recent = []; }
   resume(): void { this.manualPause = false; this.recent = []; }
 
@@ -125,6 +130,7 @@ export class Recorder {
       hrMax: this.opts.hrMax, autoPause: this.opts.autoPause, paused: this.manualPause, samples: this._samples, powerModel: POWER_MODEL,
       ...(this.offsetN ? { offsetN: this.offsetN } : {}),
       ...(this.opts.inertiaKg != null ? { inertiaKg: this.opts.inertiaKg } : {}),
+      sensorLog: this.log,
       ...(this.opts.workout ? { workout: this.opts.workout, ftp: this.ftp } : {}),
       ...(this.opts.route ? { route: this.opts.route, massKg: this.massKg, routeState: { ...this.rs! } } : {}),
     };
@@ -133,6 +139,7 @@ export class Recorder {
   static restore(d: Draft): Recorder {
     const r = new Recorder({ id: d.id, startedAt: new Date(d.startedAt), level: d.level, calib: d.calib, hrMax: d.hrMax, autoPause: d.autoPause, workout: d.workout, ftp: d.ftp, route: d.route, massKg: d.massKg, offsetN: d.offsetN, inertiaKg: d.inertiaKg });
     if (d.route && d.routeState) r.rs = { ...d.routeState };
+    r.log = [...(d.sensorLog ?? [])];
     r._samples = [...d.samples];
     r.dist = d.samples.length ? d.samples[d.samples.length - 1].distM : 0;
     r.manualPause = d.paused;
@@ -142,6 +149,7 @@ export class Recorder {
   finish(): Session {
     const s: Session = { id: this.id, startedAt: this.startedAt, samples: this._samples, summary: summarize(this._samples, this.opts.hrMax), powerModel: POWER_MODEL, ftp: this.ftp, inertiaKg: this.inertiaKg };
     if (this.offsetN) s.offsetN = this.offsetN;
+    if (this.log.length) s.sensorLog = this.log;
     const w = this.opts.workout;
     if (w) s.workout = { id: w.id, name: w.name, ftp: this.ftp, steps: w.steps, results: stepResults(this._samples, w.steps) };
     const route = this.opts.route;

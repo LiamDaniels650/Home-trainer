@@ -1,4 +1,5 @@
 import { CrankTracker, WheelTracker } from '../core/csc';
+import { HrWatch, type LogEntry } from '../core/sensorlog';
 import { Recorder } from '../core/recorder';
 import type { Draft, Route, Sample, Session, Workout } from '../core/types';
 import { stepAt, type StepPosition } from '../core/workout';
@@ -30,6 +31,8 @@ export interface RideView {
   offsetN: number;
   /** cadence (tr/min) si un capteur la fournit */
   cadence: number | null;
+  /** la ceinture signale que les électrodes ne touchent plus la peau */
+  hrContactLost: boolean;
 }
 
 /** Orchestration d'une séance : capteurs → tracker → enregistreur, 1 tick/s, brouillon toutes les 5 s. */
@@ -42,19 +45,36 @@ export class RideController {
   private listeners = new Set<() => void>();
   private last: Sample | null = null;
   private crank = new CrankTracker();
+  private hrWatch = new HrWatch();
+  private hrContactLost = false;
+  private readonly startedMs: number;
   /** dernière donnée de pédalier reçue (0 = jamais) : sans données récentes, la cadence est inconnue */
   private crankAt = 0;
 
   constructor(readonly recorder: Recorder, circumferenceMm: number, private calib = 1) {
     this.tracker = new WheelTracker(circumferenceMm);
+    this.startedMs = Date.parse(recorder.startedAt);
     const s = getSensors();
+    // capteurs déjà connectés au départ (ou à la reprise)
+    for (const k of ['speed', 'hr', 'cadence'] as const) if (s.state(k) === 'connecte') this.log(k, 'connecte');
     this.offs.push(
       s.onCsc((r) => {
         const now = Date.now();
         if (r.wheelRevs != null && r.wheelTime != null) this.tracker.update(r.wheelRevs, r.wheelTime, now);
         if (r.crankRevs != null && r.crankTime != null) { this.crank.update(r.crankRevs, r.crankTime, now); this.crankAt = now; }
       }),
-      s.onHr((bpm) => { this.hr = bpm; this.hrAt = Date.now(); }),
+      s.onHr((bpm, contact) => {
+        const now = Date.now();
+        // une valeur envoyée sans contact de peau n'est pas une vraie fréquence cardiaque
+        this.hr = contact === 'perdu' ? null : bpm;
+        this.hrContactLost = contact === 'perdu';
+        this.hrAt = now;
+        for (const e of this.hrWatch.packet(bpm, contact, now)) this.log('hr', e.type, e.detail);
+      }),
+      s.onLog((kind, type, detail) => {
+        if (kind === 'hr') this.hrWatch.link(type);
+        this.log(kind, type, detail);
+      }),
       s.onState((k: SensorKind, st) => {
         if (k === 'speed' && st === 'connecte') this.tracker.reset();
         this.emit();
@@ -66,6 +86,11 @@ export class RideController {
     document.addEventListener('visibilitychange', save);
     addEventListener('pagehide', save);
     this.offs.push(() => { document.removeEventListener('visibilitychange', save); removeEventListener('pagehide', save); });
+  }
+
+  /** Ajoute une entrée au journal des capteurs de la séance. */
+  private log(kind: SensorKind, type: LogEntry['type'], detail?: LogEntry['detail']) {
+    this.recorder.addLog({ at: Math.max(0, Math.round((Date.now() - this.startedMs) / 1000)), kind, type, ...(detail ? { detail } : {}) });
   }
 
   private tick() {
@@ -116,6 +141,7 @@ export class RideController {
       calib: this.calib,
       offsetN: this.recorder.offsetN,
       cadence: this.last?.cad ?? null,
+      hrContactLost: this.hrContactLost && now - this.hrAt < HR_STALE_MS,
     };
   }
 

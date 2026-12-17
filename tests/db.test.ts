@@ -260,3 +260,9 @@ test("sauvegarde : la date de l'export est retenue", async () => {
   expect(shared).toMatch(/^home-trainer-sauvegarde-/);
   expect((await db.getSettings()).lastBackupAt).toBeTruthy();
 });
+
+test('import : journal des capteurs conservé, entrées invalides retirées', async () => {
+  const s = { ...sess('lg', '2026-12-03T10:00:00Z'), sensorLog: [{ at: 1, kind: 'hr', type: 'connecte' }, { at: 'x', kind: 'hr' }, null] };
+  await db.importAll(JSON.stringify({ app: 'home-trainer', version: 1, sessions: [s] }));
+  expect((await db.getSession('lg'))!.sensorLog).toEqual([{ at: 1, kind: 'hr', type: 'connecte' }]);
+});
