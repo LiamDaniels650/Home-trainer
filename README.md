@@ -99,6 +99,20 @@ Pour une estimation juste :
 - garde la **même pression de pneu** et le **même serrage du rouleau** d'une séance à l'autre ;
 - le réglage **Calibration** corrige un écart constant si tu as un capteur de puissance pour comparer.
 
+### Test d'étalonnage (roue libre)
+
+Le serrage du rouleau et la pression du pneu changent un peu à chaque séance. Le test de roue libre le mesure :
+**Réglages → Étalonnage** (ou « Tester › » sur l'écran Capteurs).
+
+1. Échauffe-toi 10 minutes, mets la manette sur le niveau indiqué (1 par défaut).
+2. Accélère au-dessus de 35 km/h ; au bip, arrête de pédaler et laisse la roue ralentir seule.
+3. L'app mesure le temps de 32 à 16 km/h.
+
+Le **premier test** sert de référence (ton réglage habituel est considéré comme celui d'Elite). Ensuite, un test en début
+de séance indique si l'installation freine plus ou moins (« +8 W à 30 km/h ») et **corrige la puissance** des séances
+suivantes. La correction est un frottement en plus ou en moins (en newtons), identique quel que soit le niveau.
+Fais deux tests si possible : l'app signale quand ils diffèrent de plus de 5 %.
+
 Les séances enregistrées avant ce changement ont été recalculées automatiquement : vitesse et niveau étant conservés
 seconde par seconde, le recalcul est exact. La progression des anciennes séances sur route n'a pas été refaite.
 

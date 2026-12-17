@@ -23,12 +23,16 @@ export interface Settings {
   ftp: number;
   /** poids cycliste + vélo (kg), pour la vitesse sur route */
   massKg: number;
+  /** correction en cours issue du dernier test de roue libre (N), appliquée aux séances suivantes */
+  offsetN: number;
+  /** test de roue libre de référence (durée 32 → 16 km/h, niveau de manette) et date du dernier test appliqué */
+  rolldown?: { refS: number; level: number; refDate: string; lastDate?: string; lastS?: number };
   strava?: StravaSettings;
   lastSpeedDeviceId?: string;
   lastHrDeviceId?: string;
 }
 
-export const DEFAULT_SETTINGS: Settings = { circumferenceMm: 2105, defaultLevel: 3, hrMax: 190, calib: 1, autoPause: true, ftp: 200, massKg: 80 };
+export const DEFAULT_SETTINGS: Settings = { circumferenceMm: 2105, defaultLevel: 3, hrMax: 190, calib: 1, autoPause: true, ftp: 200, massKg: 80, offsetN: 0 };
 
 let dbp: Promise<IDBPDatabase> | null = null;
 
@@ -122,14 +126,14 @@ export async function deleteRoute(id: string): Promise<void> {
 }
 
 /** Recalcule la puissance d'échantillons enregistrés avec une ancienne courbe (vitesse et niveau sont conservés). */
-function repower(samples: Sample[], calib: number): Sample[] {
-  return samples.map((p) => ({ ...p, power: estimatePower(p.speed, p.level, calib) }));
+function repower(samples: Sample[], calib: number, offsetN = 0): Sample[] {
+  return samples.map((p) => ({ ...p, power: estimatePower(p.speed, p.level, calib, offsetN) }));
 }
 
 /** Séance recalculée avec la courbe Elite : puissances, résumé, résultats par étape. Inchangée si déjà à jour. */
 function upgradeSession(s: Session, calib: number, hrMax: number): Session {
   if (s.powerModel === POWER_MODEL) return s;
-  const samples = repower(s.samples, calib);
+  const samples = repower(s.samples, calib, s.offsetN ?? 0);
   const out: Session = { ...s, samples, summary: summarize(samples, hrMax), powerModel: POWER_MODEL };
   if (s.workout) out.workout = { ...s.workout, results: stepResults(samples, s.workout.steps) };
   return out;
@@ -156,7 +160,7 @@ export async function recomputePowerHistory(): Promise<{ sessions: number; draft
   const draft = (await kv.get('draft')) as Draft | undefined;
   let draftDone = false;
   if (draft && draft.powerModel !== POWER_MODEL) {
-    await kv.put({ ...draft, samples: repower(draft.samples, st.calib), powerModel: POWER_MODEL }, 'draft');
+    await kv.put({ ...draft, samples: repower(draft.samples, st.calib, draft.offsetN ?? 0), powerModel: POWER_MODEL }, 'draft');
     draftDone = true;
   }
   await kv.put(POWER_MODEL, 'powerModel');
@@ -231,11 +235,13 @@ export async function importAll(json: string): Promise<{ added: number; skipped:
     // Le résumé est toujours recalculé : un résumé abîmé ne peut pas casser les écrans.
     // une séance d'une ancienne sauvegarde est recalculée avec la courbe Elite
     const upToDate = s.powerModel === POWER_MODEL;
-    const samples = upToDate ? s.samples : repower(s.samples, current.calib);
+    const offsetN = isNum(s.offsetN) ? s.offsetN : 0;
+    const samples = upToDate ? s.samples : repower(s.samples, current.calib, offsetN);
     const summary = summarize(samples, hrMax);
     const clean: Session = { id: s.id, startedAt: s.startedAt, samples, summary, powerModel: POWER_MODEL };
     if (isNum(s.stravaId)) clean.stravaId = s.stravaId;
     if (s.stravaVirtual === true) clean.stravaVirtual = true;
+    if (offsetN) clean.offsetN = offsetN;
     if (s.workout && isWorkout({ id: 'x', ...s.workout }) && isNum(s.workout.ftp)) {
       clean.workout = { name: s.workout.name, ftp: s.workout.ftp, steps: s.workout.steps, results: stepResults(samples, s.workout.steps) };
     }

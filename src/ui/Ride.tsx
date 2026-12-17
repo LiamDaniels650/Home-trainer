@@ -64,7 +64,7 @@ function WorkoutPanel({ v, steps, name }: { v: RideView; steps: import('../core/
   const pos = v.step;
   if (!pos) return null;
   const target = targetWatts(pos.step.pct, v.ftp);
-  const speed = speedForPower(target, v.level, v.calib);
+  const speed = speedForPower(target, v.level, v.calib, v.offsetN);
   const status = v.power > 0 ? powerStatus(v.power, target) : 'low';
   const hint = v.paused || v.autoPaused ? 'En pause' : status === 'ok' ? 'Dans la cible' : status === 'low' ? 'Accélère' : 'Ralentis';
   return (

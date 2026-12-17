@@ -251,3 +251,21 @@ test('les nouvelles séances et brouillons portent la version de la courbe', () 
   expect(r.finish().powerModel).toBe(2);
   expect(r.toDraft().powerModel).toBe(2);
 });
+
+describe('correction du test de roue libre', () => {
+  test('ajoutée à la puissance et gardée avec la séance et le brouillon', () => {
+    const r = new Recorder({ ...opts, offsetN: 1 });
+    ride(r, 2);
+    expect(r.samples[0].power).toBe(192); // 184 + 1 N × 8,33 m/s
+    expect(r.toDraft().offsetN).toBe(1);
+    const back = Recorder.restore(JSON.parse(JSON.stringify(r.toDraft())));
+    ride(back, 1, 2);
+    expect(back.samples[2].power).toBe(192);
+    expect(back.finish().offsetN).toBe(1);
+  });
+  test('sans correction : rien d\'enregistré', () => {
+    const r = new Recorder(opts);
+    ride(r, 1);
+    expect(r.finish().offsetN).toBeUndefined();
+  });
+});

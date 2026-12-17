@@ -17,6 +17,8 @@ export interface RecorderOptions {
   route?: Route;
   /** poids cycliste + vélo, pour la vitesse virtuelle */
   massKg?: number;
+  /** frottement en plus mesuré par le test de roue libre (N) */
+  offsetN?: number;
 }
 
 export interface TickInput {
@@ -62,6 +64,8 @@ export class Recorder {
   get route(): Route | undefined { return this.opts.route; }
   get routeState(): RouteState | undefined { return this.rs; }
   get massKg(): number { return this.opts.massKg ?? 80; }
+  get offsetN(): number { return this.opts.offsetN ?? 0; }
+  get calib(): number { return this.opts.calib; }
 
   setLevel(n: number): void { this.level = Math.min(8, Math.max(1, Math.round(n))); }
   pause(): void { this.manualPause = true; }
@@ -82,7 +86,7 @@ export class Recorder {
       distM: this.dist,
       speed: input.speed,
       hr: input.hr != null && input.hr > 0 ? input.hr : null,
-      power: estimatePower(input.speed, this.level, this.opts.calib),
+      power: estimatePower(input.speed, this.level, this.opts.calib, this.offsetN),
       level: this.level,
     };
     if (this.opts.workout) {
@@ -107,13 +111,14 @@ export class Recorder {
     return {
       id: this.id, startedAt: this.startedAt, level: this.level, calib: this.opts.calib,
       hrMax: this.opts.hrMax, autoPause: this.opts.autoPause, paused: this.manualPause, samples: this._samples, powerModel: POWER_MODEL,
+      ...(this.offsetN ? { offsetN: this.offsetN } : {}),
       ...(this.opts.workout ? { workout: this.opts.workout, ftp: this.ftp } : {}),
       ...(this.opts.route ? { route: this.opts.route, massKg: this.massKg, routeState: { ...this.rs! } } : {}),
     };
   }
 
   static restore(d: Draft): Recorder {
-    const r = new Recorder({ id: d.id, startedAt: new Date(d.startedAt), level: d.level, calib: d.calib, hrMax: d.hrMax, autoPause: d.autoPause, workout: d.workout, ftp: d.ftp, route: d.route, massKg: d.massKg });
+    const r = new Recorder({ id: d.id, startedAt: new Date(d.startedAt), level: d.level, calib: d.calib, hrMax: d.hrMax, autoPause: d.autoPause, workout: d.workout, ftp: d.ftp, route: d.route, massKg: d.massKg, offsetN: d.offsetN });
     if (d.route && d.routeState) r.rs = { ...d.routeState };
     r._samples = [...d.samples];
     r.dist = d.samples.length ? d.samples[d.samples.length - 1].distM : 0;
@@ -123,6 +128,7 @@ export class Recorder {
 
   finish(): Session {
     const s: Session = { id: this.id, startedAt: this.startedAt, samples: this._samples, summary: summarize(this._samples, this.opts.hrMax), powerModel: POWER_MODEL };
+    if (this.offsetN) s.offsetN = this.offsetN;
     const w = this.opts.workout;
     if (w) s.workout = { name: w.name, ftp: this.ftp, steps: w.steps, results: stepResults(this._samples, w.steps) };
     const route = this.opts.route;

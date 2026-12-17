@@ -14,7 +14,7 @@ const summary = { durationS: 1, distanceM: 8, avgSpeed: 30, maxSpeed: 30, avgHr:
 const sess = (id: string, startedAt: string): Session => ({ id, startedAt, samples: [{ t: 1, distM: 8, speed: 30, hr: null, power: 213, level: 3 }], summary });
 
 test('réglages par défaut', async () => {
-  expect(await db.getSettings()).toEqual({ circumferenceMm: 2105, defaultLevel: 3, hrMax: 190, calib: 1, autoPause: true, ftp: 200, massKg: 80 });
+  expect(await db.getSettings()).toEqual({ circumferenceMm: 2105, defaultLevel: 3, hrMax: 190, calib: 1, autoPause: true, ftp: 200, massKg: 80, offsetN: 0 });
 });
 
 test('réglages : sauvegarde', async () => {
@@ -205,6 +205,12 @@ describe('recalcul avec la courbe Elite', () => {
     await db.saveSession(old('c'));
     await db.recomputePowerHistory();
     expect((await db.getSession('c'))!.samples[0].power).toBe(202);
+  });
+
+  test('la correction de roue libre de la séance est reprise', async () => {
+    await db.saveSession({ ...old('o'), offsetN: 1 });
+    await db.recomputePowerHistory();
+    expect((await db.getSession('o'))!.samples[0].power).toBe(192);
   });
 
   test('séance non terminée recalculée aussi', async () => {

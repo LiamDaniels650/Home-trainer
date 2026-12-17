@@ -6,6 +6,7 @@ import { keepAwake } from '../io/wakelock';
 import { useAsync } from './hooks';
 import { activeRide, pendingRoute, pendingWorkout, setPendingRoute, setPendingWorkout, startRide } from './ride';
 import { unlockAudio } from '../io/audio';
+import { calibrationStatus } from './Rolldown';
 
 const LABELS: Record<string, string> = { deconnecte: 'Non connecté', connexion: 'Connexion…', connecte: 'Connecté', reconnexion: 'Reconnexion…' };
 
@@ -43,6 +44,7 @@ export function Connect() {
   const [, force] = useState(0);
   useEffect(() => getSensors().onState(() => force((n) => n + 1)), []);
   const [draft] = useAsync(() => db.getDraft());
+  const [settings] = useAsync(() => db.getSettings());
   const speedOk = getSensors().state('speed') !== 'deconnecte';
   const resuming = !!draft && !activeRide();
 
@@ -59,6 +61,9 @@ export function Connect() {
       {pendingWorkout() && !activeRide() && !resuming && (
         <div class="card row"><span>Séance guidée : <b>{pendingWorkout()!.name}</b></span>
           <button class="mini" onClick={() => { setPendingWorkout(null); force((n) => n + 1); }}>Retirer</button></div>
+      )}
+      {settings && (
+        <div class="card small row"><span>{calibrationStatus(settings)}</span><a href="#/etalonnage" style="white-space:nowrap">Tester ›</a></div>
       )}
       <SensorCard kind="speed" title="Capteur de vitesse" hint="Fais tourner la roue arrière pour réveiller le capteur." />
       <SensorCard kind="hr" title="Ceinture cardio" hint="Facultatif. Humidifie les électrodes pour un signal stable." />

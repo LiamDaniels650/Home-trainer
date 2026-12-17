@@ -1,5 +1,6 @@
 import { parseCsc } from '../core/csc';
 import { parseHr } from '../core/hr';
+import { powerExact } from '../core/power';
 import { SensorLink, type LinkDevice, type LinkOptions } from './link';
 
 // Typage minimal de Web Bluetooth (absent de lib.dom).
@@ -135,12 +136,45 @@ class WebBluetoothSensors extends BaseSensors {
 }
 
 /** Faux capteurs pour tester sans matériel (?sim=1). */
+/**
+ * Faux capteurs pour tester sans matériel (?sim=1).
+ * Pour tester l'étalonnage dans un navigateur : window.__sim.speed(38) fixe la vitesse,
+ * window.__sim.coast(1) lance une roue libre physique (frottement en plus en N), window.__sim.speed(null) revient au normal.
+ */
 class SimulatedSensors extends BaseSensors {
   private timers: Partial<Record<SensorKind, ReturnType<typeof setInterval>>> = {};
   private revs = 0;
-  private time = 0;
-  private frac = 0;
-  private clock = 0;
+  private pos = 0; // m dans le tour en cours
+  private clock = 0; // s
+  private lastRev = 0; // s
+  private v = 30 / 3.6; // m/s
+  private mode: { kind: 'normal' } | { kind: 'fixed'; kmh: number } | { kind: 'coast'; offsetN: number } = { kind: 'normal' };
+
+  constructor() {
+    super();
+    (window as unknown as { __sim: unknown }).__sim = {
+      speed: (kmh: number | null) => { this.mode = kmh == null ? { kind: 'normal' } : { kind: 'fixed', kmh }; },
+      coast: (offsetN = 0) => { this.mode = { kind: 'coast', offsetN }; },
+    };
+  }
+
+  private second(start: number) {
+    const m = this.mode;
+    const dt = 0.001, circ = 2.105;
+    for (let i = 0; i < 1000; i++) {
+      if (m.kind === 'coast') {
+        const F = powerExact(this.v * 3.6, 1) / Math.max(this.v, 0.1) + m.offsetN;
+        this.v = Math.max(0, this.v - (F / 14) * dt); // inertie équivalente ≈ 14 kg (roue + volant)
+      } else {
+        this.v = (m.kind === 'fixed' ? m.kmh : 30 + 3 * Math.sin((Date.now() - start) / 20000) + (Math.random() - 0.5) * 0.2) / 3.6;
+      }
+      this.pos += this.v * dt;
+      this.clock += dt;
+      while (this.pos >= circ) { this.pos -= circ; this.revs = (this.revs + 1) >>> 0; this.lastRev = this.clock; }
+    }
+    // horodatage du dernier tour complet, comme un vrai capteur
+    this.csc.emit({ wheelRevs: this.revs, wheelTime: Math.round(this.lastRev * 1024) % 65536 });
+  }
 
   async connect(kind: SensorKind): Promise<void> {
     this.set(kind, 'connexion');
@@ -149,18 +183,7 @@ class SimulatedSensors extends BaseSensors {
     this.set(kind, 'connecte');
     const start = Date.now();
     if (kind === 'speed') {
-      this.timers.speed = setInterval(() => {
-        const kmh = 30 + 3 * Math.sin((Date.now() - start) / 20000) + (Math.random() - 0.5);
-        const rps = kmh / 3.6 / 2.105;
-        this.clock += 1;
-        this.frac += rps;
-        const whole = Math.floor(this.frac);
-        this.frac -= whole;
-        this.revs = (this.revs + whole) >>> 0;
-        // horodatage du dernier tour complet, comme un vrai capteur
-        this.time = Math.round((this.clock - this.frac / rps) * 1024) % 65536;
-        this.csc.emit({ wheelRevs: this.revs, wheelTime: this.time });
-      }, 1000);
+      this.timers.speed = setInterval(() => this.second(start), 1000);
     } else {
       this.timers.hr = setInterval(() => {
         this.hr.emit(Math.round(140 + 10 * Math.sin((Date.now() - start) / 30000) + (Math.random() - 0.5) * 3));

@@ -4,6 +4,7 @@ import { shareFile } from '../io/files';
 import { isStravaConnected, stravaAuthUrl } from '../io/strava';
 import { estimatePower } from '../core/power';
 import { useAsync } from './hooks';
+import { calibrationStatus } from './Rolldown';
 import { personalRecords } from '../core/stats';
 import { suggestFtp } from '../core/workout';
 import { ConfirmButton } from './ConfirmButton';
@@ -61,6 +62,13 @@ export function SettingsScreen({ notice }: { notice?: string }) {
         <label>Poids total : toi + vélo (kg)</label>
         <input inputMode="decimal" value={String(s.massKg).replace('.', ',')} onChange={(e) => save({ massKg: num(e.currentTarget, 30, 200, s.massKg) })} />
         <div class="small muted" style="margin-top:6px">Sert à calculer ta vitesse sur une route : plus tu es lourd, plus les montées sont lentes.</div>
+      </div>
+
+      <h2>Étalonnage</h2>
+      <div class="card">
+        <div class="small">{calibrationStatus(s)}</div>
+        <a class="btn block" href="#/etalonnage">Faire un test de roue libre</a>
+        <div class="small muted" style="margin-top:8px">2 minutes en début de séance : l'app mesure si ton rouleau ou ton pneu freine plus ou moins que d'habitude, et corrige la puissance.</div>
       </div>
 
       <h2>Cardio</h2>

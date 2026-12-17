@@ -26,6 +26,7 @@ export interface RideView {
   workoutDone: boolean;
   ftp: number;
   calib: number;
+  offsetN: number;
 }
 
 /** Orchestration d'une séance : capteurs → tracker → enregistreur, 1 tick/s, brouillon toutes les 5 s. */
@@ -101,6 +102,7 @@ export class RideController {
       workoutDone: !!this.recorder.workout && !stepAt(this.recorder.workout.steps, this.recorder.elapsedS),
       ftp: this.recorder.ftp,
       calib: this.calib,
+      offsetN: this.recorder.offsetN,
     };
   }
 
@@ -143,7 +145,7 @@ export async function startRide(draft: Draft | null): Promise<RideController> {
   if (!draft) { pending = null; pendingRouteV = null; } // en cas de reprise, le choix reste en attente
   const rec = draft
     ? Recorder.restore(draft)
-    : new Recorder({ startedAt: new Date(), level: st.defaultLevel, calib: st.calib, hrMax: st.hrMax, autoPause: st.autoPause, workout, ftp: st.ftp, route, massKg: st.massKg });
+    : new Recorder({ startedAt: new Date(), level: st.defaultLevel, calib: st.calib, hrMax: st.hrMax, autoPause: st.autoPause, workout, ftp: st.ftp, route, massKg: st.massKg, offsetN: st.offsetN });
   active = new RideController(rec, st.circumferenceMm, draft?.calib ?? st.calib);
   await db.saveDraft(rec.toDraft());
   return active;

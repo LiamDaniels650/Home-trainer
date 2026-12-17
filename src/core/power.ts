@@ -61,17 +61,22 @@ export function powerExact(speedKmh: number, level: number): number {
     + (-2 * t3 + 3 * t2) * y[i + 1] + (t3 - t2) * STEP * m[i + 1];
 }
 
-export function estimatePower(speedKmh: number, level: number, calib = 1): number {
-  return Math.round(calib * powerExact(speedKmh, level));
+/**
+ * Puissance estimée (W). `offsetN` : frottement en plus mesuré par le test de roue libre (N), qui ajoute
+ * offsetN × vitesse quel que soit le niveau.
+ */
+export function estimatePower(speedKmh: number, level: number, calib = 1, offsetN = 0): number {
+  if (!(speedKmh > 0)) return 0;
+  return Math.max(0, Math.round(calib * powerExact(speedKmh, level) + offsetN * (speedKmh / 3.6)));
 }
 
 /** Vitesse roue (km/h) qui produit `watts` au niveau donné (inverse de estimatePower). */
-export function speedForPower(watts: number, level: number, calib = 1): number {
+export function speedForPower(watts: number, level: number, calib = 1, offsetN = 0): number {
   if (!(watts > 0)) return 0;
   let lo = 0, hi = 200;
   for (let i = 0; i < 60; i++) {
     const mid = (lo + hi) / 2;
-    if (calib * powerExact(mid, level) < watts) lo = mid; else hi = mid;
+    if (calib * powerExact(mid, level) + offsetN * (mid / 3.6) < watts) lo = mid; else hi = mid;
   }
   return (lo + hi) / 2;
 }
