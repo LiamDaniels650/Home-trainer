@@ -248,8 +248,8 @@ describe('séance sur route', () => {
 test('les nouvelles séances et brouillons portent la version de la courbe', () => {
   const r = new Recorder(opts);
   ride(r, 1);
-  expect(r.finish().powerModel).toBe(2);
-  expect(r.toDraft().powerModel).toBe(2);
+  expect(r.finish().powerModel).toBe(3);
+  expect(r.toDraft().powerModel).toBe(3);
 });
 
 describe('correction du test de roue libre', () => {
@@ -268,4 +268,52 @@ describe('correction du test de roue libre', () => {
     ride(r, 1);
     expect(r.finish().offsetN).toBeUndefined();
   });
+});
+
+describe('puissance dynamique et cadence', () => {
+  test("une accélération ajoute de la puissance, l'inertie utilisée est gardée", () => {
+    const r = new Recorder({ ...opts, inertiaKg: 14 });
+    r.tick({ distM: 7, speed: 26, hr: 140 });
+    r.tick({ distM: 14, speed: 28, hr: 140 });
+    r.tick({ distM: 22, speed: 30, hr: 140 });
+    expect(r.samples[2].power).toBeGreaterThan(184 + 25);
+    const s = r.finish();
+    expect(s.inertiaKg).toBe(14);
+    expect(s.powerModel).toBe(3);
+  });
+  test('après une pause, pas de faux pic dû à la reprise', () => {
+    const r = new Recorder({ ...opts, inertiaKg: 14 });
+    r.tick({ distM: 5, speed: 18, hr: null });
+    r.tick({ distM: 10, speed: 18, hr: null });
+    r.pause();
+    r.resume();
+    r.tick({ distM: 18, speed: 30, hr: null });
+    expect(r.samples[2].power).toBe(184);
+  });
+  test('cadence enregistrée ; cadence nulle = 0 W', () => {
+    const r = new Recorder(opts);
+    r.tick({ distM: 8, speed: 30, hr: null, cadence: 88 });
+    r.tick({ distM: 16, speed: 30, hr: null, cadence: 0 });
+    expect(r.samples.map((s) => [s.cad, s.power])).toEqual([[88, 184], [0, 0]]);
+    expect(r.finish().summary.avgCadence).toBe(88); // moyenne en pédalant
+  });
+  test('sans capteur de cadence : pas de champ', () => {
+    const r = new Recorder(opts);
+    ride(r, 1);
+    expect('cad' in r.samples[0]).toBe(false);
+    expect(r.finish().summary.avgCadence).toBeNull();
+  });
+  test('la FTP du moment et l\'identifiant de la séance guidée sont gardés', () => {
+    const r = new Recorder({ ...opts, ftp: 230, workout: { id: 'preset-ftp-ramp', name: 'Test', steps: [{ durationS: 60, kind: 'work', pct: 100 }] } });
+    ride(r, 1);
+    const s = r.finish();
+    expect(s.ftp).toBe(230);
+    expect(s.workout!.id).toBe('preset-ftp-ramp');
+  });
+});
+
+test('résumé : puissance normalisée', () => {
+  const r = new Recorder(opts);
+  ride(r, 40);
+  expect(r.finish().summary.np).toBe(184);
 });

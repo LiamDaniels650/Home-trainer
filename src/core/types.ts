@@ -15,6 +15,8 @@ export interface Sample {
   level: number;
   /** index de l'étape de la séance guidée */
   step?: number;
+  /** cadence (tr/min) si un capteur la fournit */
+  cad?: number;
   /** séance sur route : position sur la route (m), vitesse virtuelle (km/h), coordonnées */
   routeDistM?: number;
   vSpeed?: number;
@@ -38,6 +40,10 @@ export interface Summary {
   best: Record<BestKey, number | null>;
   /** secondes passées dans chacune des 5 zones FC */
   hrZonesS: number[];
+  /** puissance normalisée (W), null si moins de 30 s */
+  np?: number | null;
+  /** cadence moyenne en pédalant (tr/min), null sans capteur */
+  avgCadence?: number | null;
 }
 
 export interface Session {
@@ -50,6 +56,10 @@ export interface Session {
   powerModel?: number;
   /** correction du test de roue libre appliquée pendant la séance (N) */
   offsetN?: number;
+  /** masse équivalente roue + volant utilisée pour la puissance dynamique (kg) */
+  inertiaKg?: number;
+  /** FTP au moment de la séance (W) */
+  ftp?: number;
   /** séance sur route : passage en « Vélo virtuel » confirmé par Strava */
   stravaVirtual?: boolean;
   workout?: SessionWorkout;
@@ -77,6 +87,8 @@ export interface RouteState {
 }
 
 export interface SessionWorkout {
+  /** identifiant de la séance guidée (ex. preset-ftp-ramp) */
+  id?: string;
   name: string;
   ftp: number;
   steps: WorkoutStep[];
@@ -99,6 +111,7 @@ export interface Draft {
   routeState?: RouteState;
   powerModel?: number;
   offsetN?: number;
+  inertiaKg?: number;
 }
 
 export interface Totals {

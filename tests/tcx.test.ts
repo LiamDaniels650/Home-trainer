@@ -87,3 +87,14 @@ test('séance sur route : position, altitude, distance et vitesse de la route', 
   const lap = doc.getElementsByTagName('Lap')[0];
   expect(Number([...lap.children].find((c) => c.tagName === 'DistanceMeters')!.textContent)).toBeCloseTo(19, 2);
 });
+
+test('cadence exportée quand elle existe', () => {
+  const s4: Sample[] = [
+    { t: 1, distM: 8, speed: 30, hr: null, power: 184, level: 3, cad: 88 },
+    { t: 2, distM: 16, speed: 30, hr: null, power: 184, level: 3 },
+  ];
+  const doc = parse(toTcx({ id: 'c', startedAt: '2026-11-17T18:00:00.000Z', samples: s4, summary: summarize(s4, 190) }));
+  const tps = doc.getElementsByTagName('Trackpoint');
+  expect(tps[0].getElementsByTagName('Cadence')[0].textContent).toBe('88');
+  expect(tps[1].getElementsByTagName('Cadence')).toHaveLength(0);
+});

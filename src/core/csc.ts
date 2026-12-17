@@ -81,3 +81,30 @@ export class WheelTracker {
     this.speed = 0;
   }
 }
+
+/** Cadence (tr/min) à partir des tours de pédalier cumulés (16 bits) du capteur. */
+export class CrankTracker {
+  private prevRevs: number | null = null;
+  private prevTime = 0;
+  private lastChangeMs = 0;
+  private cadence = 0;
+
+  update(revs: number, time1024: number, nowMs: number): void {
+    if (this.prevRevs === null) { this.prevRevs = revs; this.prevTime = time1024; this.lastChangeMs = nowMs; return; }
+    const dRevs = (revs - this.prevRevs + 65536) % 65536;
+    const dTime = (time1024 - this.prevTime + 65536) % 65536;
+    if (dRevs === 0 || dTime === 0) return;
+    if (dRevs > 20) { this.prevRevs = revs; this.prevTime = time1024; this.lastChangeMs = nowMs; return; }
+    this.cadence = (dRevs / (dTime / 1024)) * 60;
+    this.prevRevs = revs;
+    this.prevTime = time1024;
+    this.lastChangeMs = nowMs;
+  }
+
+  rpm(nowMs: number): number {
+    if (this.prevRevs === null || nowMs - this.lastChangeMs > 3000) return 0;
+    return this.cadence;
+  }
+
+  reset(): void { this.prevRevs = null; this.cadence = 0; }
+}

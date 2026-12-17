@@ -121,7 +121,7 @@ export function SettingsScreen({ notice }: { notice?: string }) {
       <h2>Sauvegarde</h2>
       <div class="card">
         <div class="small muted">Exporte régulièrement ton historique (dans Fichiers ou iCloud Drive) : si Bluefy est supprimé, les données le sont aussi.</div>
-        <button class="block" onClick={async () => shareFile(`home-trainer-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`, await db.exportAll(), 'application/json')}><Icon name="download" size={18} /> Exporter la sauvegarde</button>
+        <button class="block" onClick={async () => { await db.backupNow(shareFile); reload(); }}><Icon name="download" size={18} /> Exporter la sauvegarde</button>
         <label class="btn block" style="margin-top:10px">
           <Icon name="upload" size={18} />
           Importer une sauvegarde

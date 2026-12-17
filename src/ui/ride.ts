@@ -1,4 +1,4 @@
-import { WheelTracker } from '../core/csc';
+import { CrankTracker, WheelTracker } from '../core/csc';
 import { Recorder } from '../core/recorder';
 import type { Draft, Route, Sample, Session, Workout } from '../core/types';
 import { stepAt, type StepPosition } from '../core/workout';
@@ -8,6 +8,7 @@ import * as db from '../io/db';
 import { releaseAwake } from '../io/wakelock';
 
 const HR_STALE_MS = 5000;
+const CRANK_STALE_MS = 5000;
 const DRAFT_EVERY_S = 5;
 
 export interface RideView {
@@ -27,6 +28,8 @@ export interface RideView {
   ftp: number;
   calib: number;
   offsetN: number;
+  /** cadence (tr/min) si un capteur la fournit */
+  cadence: number | null;
 }
 
 /** Orchestration d'une séance : capteurs → tracker → enregistreur, 1 tick/s, brouillon toutes les 5 s. */
@@ -38,12 +41,19 @@ export class RideController {
   private offs: (() => void)[] = [];
   private listeners = new Set<() => void>();
   private last: Sample | null = null;
+  private crank = new CrankTracker();
+  /** dernière donnée de pédalier reçue (0 = jamais) : sans données récentes, la cadence est inconnue */
+  private crankAt = 0;
 
   constructor(readonly recorder: Recorder, circumferenceMm: number, private calib = 1) {
     this.tracker = new WheelTracker(circumferenceMm);
     const s = getSensors();
     this.offs.push(
-      s.onCsc((r) => this.tracker.update(r.wheelRevs, r.wheelTime, Date.now())),
+      s.onCsc((r) => {
+        const now = Date.now();
+        if (r.wheelRevs != null && r.wheelTime != null) this.tracker.update(r.wheelRevs, r.wheelTime, now);
+        if (r.crankRevs != null && r.crankTime != null) { this.crank.update(r.crankRevs, r.crankTime, now); this.crankAt = now; }
+      }),
       s.onHr((bpm) => { this.hr = bpm; this.hrAt = Date.now(); }),
       s.onState((k: SensorKind, st) => {
         if (k === 'speed' && st === 'connecte') this.tracker.reset();
@@ -62,7 +72,9 @@ export class RideController {
     const now = Date.now();
     const hr = this.hr != null && now - this.hrAt < HR_STALE_MS ? this.hr : null;
     const sensorLost = getSensors().state('speed') === 'reconnexion';
-    const sample = this.recorder.tick({ distM: this.tracker.distanceM(), speed: this.tracker.speedKmh(now), hr, sensorLost });
+    // cadence connue seulement si le capteur envoie encore des données : une coupure ne doit pas annuler la puissance
+    const cadence = this.crankAt && now - this.crankAt < CRANK_STALE_MS ? this.crank.rpm(now) : undefined;
+    const sample = this.recorder.tick({ distM: this.tracker.distanceM(), speed: this.tracker.speedKmh(now), hr, sensorLost, cadence });
     if (sample) {
       this.last = sample;
       this.cue();
@@ -103,6 +115,7 @@ export class RideController {
       ftp: this.recorder.ftp,
       calib: this.calib,
       offsetN: this.recorder.offsetN,
+      cadence: this.last?.cad ?? null,
     };
   }
 
@@ -137,7 +150,8 @@ export function pendingWorkout(): Workout | null { return pending; }
 export function setPendingRoute(r: Route | null): void { pendingRouteV = r; if (r) pending = null; }
 export function pendingRoute(): Route | null { return pendingRouteV; }
 
-export async function startRide(draft: Draft | null): Promise<RideController> {
+/** Démarre (ou reprend) la séance. `level` : niveau de manette confirmé par l'utilisateur. */
+export async function startRide(draft: Draft | null, level?: number): Promise<RideController> {
   active?.stop();
   const st = await db.getSettings();
   const workout = draft ? undefined : pending ?? undefined;
@@ -145,7 +159,8 @@ export async function startRide(draft: Draft | null): Promise<RideController> {
   if (!draft) { pending = null; pendingRouteV = null; } // en cas de reprise, le choix reste en attente
   const rec = draft
     ? Recorder.restore(draft)
-    : new Recorder({ startedAt: new Date(), level: st.defaultLevel, calib: st.calib, hrMax: st.hrMax, autoPause: st.autoPause, workout, ftp: st.ftp, route, massKg: st.massKg, offsetN: st.offsetN });
+    : new Recorder({ startedAt: new Date(), level: level ?? st.defaultLevel, calib: st.calib, hrMax: st.hrMax, autoPause: st.autoPause, workout, ftp: st.ftp, route, massKg: st.massKg, offsetN: st.offsetN, inertiaKg: db.inertiaFromSettings(st) });
+  if (draft && level != null) rec.setLevel(level);
   active = new RideController(rec, st.circumferenceMm, draft?.calib ?? st.calib);
   await db.saveDraft(rec.toDraft());
   return active;

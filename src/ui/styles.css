@@ -256,3 +256,10 @@ ol.steps { margin: 4px 0 0; padding-left: 20px; font-size: 15px; line-height: 1.
 ol.steps li { margin: 4px 0; padding-left: 2px; }
 ol.steps li::marker { color: var(--accent); font-weight: 700; }
 .tabs a.go .round .icon, .tabs a.go.on .round .icon { color: var(--on-accent); }
+.ride-big .cad { margin-top: 4px; font-size: 15px; color: var(--ink-2); }
+.ride-big .cad b { font-size: 22px; color: var(--ink); margin-right: 3px; }
+.confirm-level { border-top: 3px solid var(--accent); }
+.level-pick { display: flex; align-items: center; justify-content: center; gap: 26px; margin: 14px 0 4px; }
+.level-pick .num { font-size: 56px; font-weight: 700; min-width: 50px; text-align: center; }
+.level-pick button { width: 52px; height: 52px; border-radius: 50%; padding: 0; display: grid; place-items: center; }
+.level-pick button .icon { margin: 0; }

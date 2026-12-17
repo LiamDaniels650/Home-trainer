@@ -109,7 +109,7 @@ test('migration : une base v1 existante garde ses séances', async () => {
 });
 
 test('import : résultats de séance guidée recalculés', async () => {
-  const g = { ...sess('g', '2026-11-03T10:00:00Z'), powerModel: 2, samples: [{ t: 1, distM: 8, speed: 30, hr: 150, power: 220, level: 3, step: 0 }],
+  const g = { ...sess('g', '2026-11-03T10:00:00Z'), powerModel: 3, samples: [{ t: 1, distM: 8, speed: 30, hr: 150, power: 220, level: 3, step: 0 }],
     workout: { name: 'W', ftp: 250, steps: [{ durationS: 60, kind: 'work', pct: 90 }], results: 'abîmé' } };
   await db.importAll(JSON.stringify({ app: 'home-trainer', version: 1, sessions: [g] }));
   expect((await db.getSession('g'))!.workout!.results).toEqual([{ durationS: 1, avgPower: 220, avgHr: 150 }]);
@@ -186,13 +186,13 @@ describe('recalcul avec la courbe Elite', () => {
 
   test('les anciennes séances sont recalculées une seule fois', async () => {
     await db.saveSession(old('a'));
-    await db.saveSession({ ...old('b'), powerModel: 2, samples: [{ t: 1, distM: 8, speed: 30, hr: null, power: 999, level: 3 }] });
+    await db.saveSession({ ...old('b'), powerModel: 3, samples: [{ t: 1, distM: 8, speed: 30, hr: null, power: 999, level: 3 }] });
     expect(await db.recomputePowerHistory()).toEqual({ sessions: 1, draft: false });
     const a = (await db.getSession('a'))!;
     expect(a.samples.map((p) => p.power)).toEqual([184, 184]);
     expect(a.summary.avgPower).toBe(184);
     expect(a.workout!.results).toEqual([{ durationS: 2, avgPower: 184, avgHr: 145 }]);
-    expect(a.powerModel).toBe(2);
+    expect(a.powerModel).toBe(3);
     expect((await db.getSession('b'))!.samples[0].power).toBe(999); // déjà à jour : inchangée
     expect(await db.recomputePowerHistory()).toEqual({ sessions: 0, draft: false });
     // une séance ancienne ajoutée ensuite (import) est gérée par l'import, pas par ce passage unique
@@ -220,13 +220,43 @@ describe('recalcul avec la courbe Elite', () => {
     expect(await db.recomputePowerHistory()).toEqual({ sessions: 0, draft: true });
     const back = (await db.getDraft())!;
     expect(back.samples[0].power).toBe(184);
-    expect(back.powerModel).toBe(2);
+    expect(back.powerModel).toBe(3);
   });
 
   test("import d'une ancienne sauvegarde : puissances recalculées", async () => {
     await db.importAll(JSON.stringify({ app: 'home-trainer', version: 1, sessions: [old('i')] }));
     const s = (await db.getSession('i'))!;
     expect(s.samples[0].power).toBe(184);
-    expect(s.powerModel).toBe(2);
+    expect(s.powerModel).toBe(3);
   });
+});
+
+describe('passage à la puissance dynamique (version 3)', () => {
+  test("recalcul avec l'inertie mesurée par la roue libre de référence", async () => {
+    const { coastTime } = await import('../src/core/rolldown');
+    await db.saveSettings({ ...(await db.getSettings()), rolldown: { refS: coastTime(1, 14, 0), level: 1, refDate: '2026-12-01' } });
+    await db.saveSession({ id: 'v2', startedAt: '2026-12-01T10:00:00Z', powerModel: 2, summary,
+      samples: [26, 28, 30].map((v, i) => ({ t: i + 1, distM: (i + 1) * 8, speed: v, hr: null, power: 0, level: 3 })) });
+    await db.recomputePowerHistory();
+    const s = (await db.getSession('v2'))!;
+    expect(s.powerModel).toBe(3);
+    expect(s.inertiaKg).toBeCloseTo(14, 3);
+    expect(s.samples[2].power).toBeGreaterThan(184 + 25);
+  });
+});
+
+test('rappel de sauvegarde', () => {
+  const st = { ...db.DEFAULT_SETTINGS };
+  const now = new Date('2026-12-17T10:00:00Z');
+  expect(db.backupDue(st, 4, now)).toBe(false);
+  expect(db.backupDue(st, 5, now)).toBe(true);
+  expect(db.backupDue({ ...st, lastBackupAt: '2026-12-01T10:00:00Z' }, 20, now)).toBe(false);
+  expect(db.backupDue({ ...st, lastBackupAt: '2026-11-01T10:00:00Z' }, 20, now)).toBe(true);
+});
+
+test("sauvegarde : la date de l'export est retenue", async () => {
+  let shared = '';
+  await db.backupNow(async (name) => { shared = name; });
+  expect(shared).toMatch(/^home-trainer-sauvegarde-/);
+  expect((await db.getSettings()).lastBackupAt).toBeTruthy();
 });

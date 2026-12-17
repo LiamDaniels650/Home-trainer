@@ -77,6 +77,11 @@ export const PRESETS: Workout[] = [
     st(10, 'warmup', 55), ...expandRepeat(st(20, 'work', 97), st(5, 'rest', 55), 2), st(5, 'cooldown', 50)] },
   { id: 'preset-vo2', builtin: true, name: 'VO2 max 5 × 3 min', steps: [
     st(10, 'warmup', 55), ...expandRepeat(st(3, 'work', 115), st(3, 'rest', 50), 5), st(7, 'cooldown', 50)] },
+  { id: 'preset-ftp-ramp', builtin: true, name: 'Test de FTP (rampe)', steps: [
+    st(5, 'warmup', 45),
+    // +10 % de FTP par minute : on s'arrête quand on ne peut plus tenir ; FTP = 75 % de la meilleure minute
+    ...Array.from({ length: 11 }, (_, i) => st(1, 'work', 50 + 10 * i)),
+    st(5, 'cooldown', 40)] },
   { id: 'preset-pyramide', builtin: true, name: 'Pyramide', steps: [
     st(10, 'warmup', 55),
     st(1, 'work', 90), st(1, 'rest', 50), st(2, 'work', 100), st(2, 'rest', 50), st(3, 'work', 110), st(3, 'rest', 50),

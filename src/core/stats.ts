@@ -1,3 +1,4 @@
+import { aerobicEfficiency, dayKey, trainingLoad } from './metrics';
 import { BEST_KEYS, type BestKey, type Session, type Totals } from './types';
 
 function startOfWeek(d: Date): Date {
@@ -31,4 +32,36 @@ export function personalRecords(sessions: Session[]): Records {
     }
   }
   return r;
+}
+
+/** Charge d'entraînement d'une séance, avec la FTP du moment (sinon la FTP actuelle). */
+export function sessionLoad(s: Session, currentFtp: number): number {
+  return trainingLoad(s.summary.durationS, s.summary.np ?? null, s.ftp ?? currentFtp);
+}
+
+/** Charges additionnées par jour (clé AAAA-MM-JJ, heure locale). */
+export function dailyLoads(sessions: Session[], currentFtp: number): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const s of sessions) {
+    const k = dayKey(new Date(s.startedAt));
+    m.set(k, (m.get(k) ?? 0) + sessionLoad(s, currentFtp));
+  }
+  return m;
+}
+
+export interface EfficiencyPoint { id: string; startedAt: string; ef: number }
+
+/**
+ * Efficacité cardio (puissance normalisée / FC moyenne) des 10 dernières séances d'endurance :
+ * au moins 20 min, avec FC, intensité < 0,8. De la plus ancienne à la plus récente.
+ */
+export function efficiencyTrend(sessions: Session[], currentFtp: number): EfficiencyPoint[] {
+  return sessions
+    .filter((s) => {
+      const np = s.summary.np;
+      return s.summary.durationS >= 1200 && np != null && s.summary.avgHr != null && np / (s.ftp ?? currentFtp) < 0.8;
+    })
+    .map((s) => ({ id: s.id, startedAt: s.startedAt, ef: aerobicEfficiency(s.summary.np!, s.summary.avgHr)! }))
+    .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+    .slice(-10);
 }

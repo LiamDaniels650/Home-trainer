@@ -4,6 +4,7 @@ import { isBluetoothAvailable, isSimulation } from '../io/ble';
 import * as db from '../io/db';
 import { fmtDay, fmtHM, fmtKm } from './format';
 import { Icon } from './Icon';
+import { shareFile } from '../io/files';
 import { ActivityCard, Stat } from './kit';
 import { useAsync } from './hooks';
 import { activeRide, finishDraft } from './ride';
@@ -17,7 +18,7 @@ export function setPowerNotice(n: number): void { powerNotice = n; }
 export function Home() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(powerNotice);
-  const [data, reload] = useAsync(async () => ({ draft: await db.getDraft(), sessions: await db.listSessions() }));
+  const [data, reload] = useAsync(async () => ({ draft: await db.getDraft(), sessions: await db.listSessions(), settings: await db.getSettings() }));
   if (!data) return null;
   const { draft, sessions } = data;
   const last = sessions[0];
@@ -37,6 +38,14 @@ export function Home() {
           {notice > 0 && ` ${notice > 1 ? `Tes ${notice} séances ont été recalculées` : 'Ta séance a été recalculée'} : les puissances sont plus basses qu'avant, c'est normal.`}
           {' '}Vérifie ta <a href="#/parametres">FTP</a> et que le niveau par défaut correspond à ta manette.
           <div class="small muted" style="margin-top:6px">Touche pour fermer</div>
+        </div>
+      )}
+      {db.backupDue(data.settings, sessions.length) && (
+        <div class="banner">
+          <b>Pense à sauvegarder</b>
+          Tes activités ne sont que sur ce téléphone : si Bluefy est supprimé, elles le sont aussi.
+          {data.settings.lastBackupAt ? ' Dernière sauvegarde il y a plus d\'un mois.' : ''}
+          <button class="primary block" onClick={async () => { await db.backupNow(shareFile); reload(); }}><Icon name="download" size={18} /> Sauvegarder maintenant</button>
         </div>
       )}
       {!isBluetoothAvailable() && !isSimulation() && (

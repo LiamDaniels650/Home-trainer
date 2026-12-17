@@ -46,6 +46,7 @@ export function Connect() {
   useEffect(() => getSensors().onState(() => force((n) => n + 1)), []);
   const [draft] = useAsync(() => db.getDraft());
   const [settings] = useAsync(() => db.getSettings());
+  const [confirm, setConfirm] = useState<number | null>(null);
   const speedOk = getSensors().state('speed') !== 'deconnecte';
   const resuming = !!draft && !activeRide();
   const program = !activeRide() && !resuming ? (pendingRoute() ? { icon: 'route', kind: 'Route', name: pendingRoute()!.name } : pendingWorkout() ? { icon: 'target-arrow', kind: 'Séance guidée', name: pendingWorkout()!.name } : null) : null;
@@ -80,6 +81,7 @@ export function Connect() {
         <span class="card-title">Capteurs</span>
         <SensorRow kind="speed" title="Capteur de vitesse" icon="gauge" hint="Fais tourner la roue arrière pour le réveiller." />
         <SensorRow kind="hr" title="Ceinture cardio" icon="heart" hint="Facultative. Humidifie les électrodes." />
+        <SensorRow kind="cadence" title="Capteur de cadence" icon="refresh" hint="Facultatif. Inutile si ton capteur de vitesse mesure aussi la cadence." />
       </div>
 
       {settings && (
@@ -90,12 +92,30 @@ export function Connect() {
         </a>
       )}
 
-      <button class="primary block big-cta" disabled={!speedOk || draft === undefined} onClick={async () => {
-        unlockAudio();
-        await keepAwake();
-        if (!activeRide()) await startRide(resuming ? draft! : null);
-        navigate('/seance');
-      }}>{activeRide() ? 'Revenir à la séance' : resuming ? 'Reprendre la séance' : 'Commencer'}</button>
+      {confirm != null && !activeRide() ? (
+        <div class="card confirm-level" role="dialog" aria-label="Niveau de la manette">
+          <span class="card-title">Ta manette est bien sur le niveau {confirm} ?</span>
+          <div class="small muted">Regarde le sélecteur au guidon : le niveau de l'app doit être le même, sinon la puissance sera fausse.</div>
+          <div class="level-pick">
+            <button aria-label="Niveau moins" onClick={() => setConfirm(Math.max(1, confirm - 1))} disabled={confirm <= 1}><Icon name="minus" size={20} /></button>
+            <span class="num">{confirm}</span>
+            <button aria-label="Niveau plus" onClick={() => setConfirm(Math.min(8, confirm + 1))} disabled={confirm >= 8}><Icon name="plus" size={20} /></button>
+          </div>
+          <button class="primary block big-cta" onClick={async () => {
+            unlockAudio();
+            await keepAwake();
+            await startRide(resuming ? draft! : null, confirm);
+            navigate('/seance');
+          }}>Oui, niveau {confirm} : c'est parti</button>
+          <button class="link block" onClick={() => setConfirm(null)}>Annuler</button>
+        </div>
+      ) : (
+        <button class="primary block big-cta" disabled={!speedOk || draft === undefined || !settings} onClick={async () => {
+          if (activeRide()) { navigate('/seance'); return; }
+          unlockAudio();
+          setConfirm(resuming ? draft!.level : settings!.defaultLevel);
+        }}>{activeRide() ? 'Revenir à la séance' : resuming ? 'Reprendre la séance' : 'Commencer'}</button>
+      )}
       {!speedOk && <p class="small muted" style="text-align:center">Connecte au moins le capteur de vitesse.</p>}
     </div>
   );

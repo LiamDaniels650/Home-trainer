@@ -10,9 +10,11 @@ interface BtServer { connected: boolean; connect(): Promise<BtServer>; disconnec
 interface BtDevice extends EventTarget { id: string; name?: string; gatt?: BtServer }
 interface Bt { requestDevice(o: { filters: { services: number[] }[] }): Promise<BtDevice> }
 
-export type SensorKind = 'speed' | 'hr';
+/** « cadence » : capteur de cadence séparé (même service CSC que la vitesse) */
+export type SensorKind = 'speed' | 'hr' | 'cadence';
 export type SensorState = 'deconnecte' | 'connexion' | 'connecte' | 'reconnexion';
-export interface WheelData { wheelRevs: number; wheelTime: number }
+/** Données CSC : roue (vitesse) et/ou pédalier (cadence), selon le capteur. */
+export interface WheelData { wheelRevs?: number; wheelTime?: number; crankRevs?: number; crankTime?: number }
 
 export interface Sensors {
   connect(kind: SensorKind): Promise<void>;
@@ -29,6 +31,7 @@ export interface Sensors {
 const UUIDS: Record<SensorKind, { service: number; char: number }> = {
   speed: { service: 0x1816, char: 0x2a5b },
   hr: { service: 0x180d, char: 0x2a37 },
+  cadence: { service: 0x1816, char: 0x2a5b },
 };
 
 function bt(): Bt | undefined {
@@ -50,7 +53,7 @@ class Emitter<T extends unknown[]> {
 }
 
 abstract class BaseSensors implements Sensors {
-  protected states: Record<SensorKind, SensorState> = { speed: 'deconnecte', hr: 'deconnecte' };
+  protected states: Record<SensorKind, SensorState> = { speed: 'deconnecte', hr: 'deconnecte', cadence: 'deconnecte' };
   protected names: Partial<Record<SensorKind, string>> = {};
   protected csc = new Emitter<[WheelData]>();
   protected hr = new Emitter<[number]>();
@@ -97,6 +100,7 @@ class WebDevice implements LinkDevice {
 const LINK_OPTS: Record<SensorKind, LinkOptions> = {
   hr: { timeoutMs: 10000, watchdogMs: 8000, delaysMs: [2000, 4000, 8000, 10000] },
   speed: { timeoutMs: 10000, watchdogMs: Number.POSITIVE_INFINITY, delaysMs: [2000, 4000, 8000, 10000] },
+  cadence: { timeoutMs: 10000, watchdogMs: Number.POSITIVE_INFINITY, delaysMs: [2000, 4000, 8000, 10000] },
 };
 
 class WebBluetoothSensors extends BaseSensors {
@@ -114,7 +118,7 @@ class WebBluetoothSensors extends BaseSensors {
         if (kind === 'hr') this.hr.emit(parseHr(dv));
         else {
           const r = parseCsc(dv);
-          if (r.wheelRevs != null && r.wheelTime != null) this.csc.emit({ wheelRevs: r.wheelRevs, wheelTime: r.wheelTime });
+          if (r.wheelRevs != null || r.crankRevs != null) this.csc.emit(r);
         }
       },
       // une ancienne liaison (remplacée ou arrêtée) ne doit plus changer l'état affiché
@@ -148,6 +152,8 @@ class SimulatedSensors extends BaseSensors {
   private clock = 0; // s
   private lastRev = 0; // s
   private v = 30 / 3.6; // m/s
+  private crank = 0;
+  private crankLast = 0;
   private mode: { kind: 'normal' } | { kind: 'fixed'; kmh: number } | { kind: 'coast'; offsetN: number } = { kind: 'normal' };
 
   constructor() {
@@ -173,17 +179,30 @@ class SimulatedSensors extends BaseSensors {
       while (this.pos >= circ) { this.pos -= circ; this.revs = (this.revs + 1) >>> 0; this.lastRev = this.clock; }
     }
     // horodatage du dernier tour complet, comme un vrai capteur
-    this.csc.emit({ wheelRevs: this.revs, wheelTime: Math.round(this.lastRev * 1024) % 65536 });
+    const data: WheelData = { wheelRevs: this.revs, wheelTime: Math.round(this.lastRev * 1024) % 65536 };
+    if (this.states.cadence === 'connecte') {
+      const rpm = m.kind === 'coast' ? 0 : 88;
+      if (rpm) {
+        this.crank += rpm / 60;
+        // horodatage du dernier tour de pédalier complet, comme un vrai capteur
+        this.crankLast = this.clock - (this.crank % 1) / (rpm / 60);
+      }
+      data.crankRevs = Math.floor(this.crank) % 65536;
+      data.crankTime = Math.round(this.crankLast * 1024) % 65536;
+    }
+    this.csc.emit(data);
   }
 
   async connect(kind: SensorKind): Promise<void> {
     this.set(kind, 'connexion');
     await new Promise((r) => setTimeout(r, 300));
-    this.names[kind] = kind === 'speed' ? 'Capteur simulé' : 'Ceinture simulée';
+    this.names[kind] = kind === 'speed' ? 'Capteur simulé' : kind === 'cadence' ? 'Cadence simulée' : 'Ceinture simulée';
     this.set(kind, 'connecte');
     const start = Date.now();
     if (kind === 'speed') {
       this.timers.speed = setInterval(() => this.second(start), 1000);
+    } else if (kind === 'cadence') {
+      // la cadence simulée est envoyée avec la vitesse
     } else {
       this.timers.hr = setInterval(() => {
         this.hr.emit(Math.round(140 + 10 * Math.sin((Date.now() - start) / 30000) + (Math.random() - 0.5) * 3));

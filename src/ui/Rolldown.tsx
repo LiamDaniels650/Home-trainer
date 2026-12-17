@@ -8,16 +8,17 @@ import { getSensors } from '../io/ble';
 import * as db from '../io/db';
 import { keepAwake } from '../io/wakelock';
 import { ConfirmButton } from './ConfirmButton';
-import { fmtNum } from './format';
+import { fmtDuration, fmtNum } from './format';
 import { useAsync } from './hooks';
-import { Back } from './kit';
+import { Back, Stat } from './kit';
 import { Icon } from './Icon';
 import { activeRide } from './ride';
 
 const LAUNCH_KMH = 35;
 const MAX_COAST_S = 30;
 
-type Phase = 'intro' | 'launch' | 'coast' | 'result';
+type Phase = 'intro' | 'warmup' | 'launch' | 'coast' | 'result';
+const WARMUP_S = 600;
 
 /** Texte d'état de l'étalonnage, pour les écrans Capteurs et Réglages. */
 export function calibrationStatus(s: db.Settings): string {
@@ -36,6 +37,8 @@ export function Rolldown() {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
   const events = useRef<CscEvent[]>([]);
+  const warmEnd = useRef(0);
+  const [warmLeft, setWarmLeft] = useState(0);
   const phaseRef = useRef<Phase>('intro');
   const go = (p: Phase) => { phaseRef.current = p; setPhase(p); };
 
@@ -48,15 +51,20 @@ export function Rolldown() {
     const tracker = new WheelTracker(settings.circumferenceMm);
     let above = 0, coastStart = 0, slow = 0;
     const off = sensors.onCsc((r) => {
-      const now = Date.now();
-      tracker.update(r.wheelRevs, r.wheelTime, now);
+      if (r.wheelRevs == null || r.wheelTime == null) return; // données de cadence seules
+      tracker.update(r.wheelRevs, r.wheelTime, Date.now());
       if (phaseRef.current === 'launch' || phaseRef.current === 'coast') events.current.push({ revs: r.wheelRevs, time1024: r.wheelTime });
     });
     const timer = setInterval(() => {
       const now = Date.now();
       const v = tracker.speedKmh(now);
       setSpeed(v);
-      if (phaseRef.current === 'launch') {
+      if (phaseRef.current === 'warmup') {
+        const left = Math.max(0, Math.round((warmEnd.current - now) / 1000));
+        setWarmLeft(left);
+        if (left <= 3 && left > 0) beep(880, 0.12);
+        if (left === 0) { beep(1320, 0.5); events.current = []; go('launch'); }
+      } else if (phaseRef.current === 'launch') {
         above = v >= LAUNCH_KMH ? above + 1 : 0;
         if (above >= 2) { beep(1320, 0.6); coastStart = now; slow = 0; go('coast'); }
       } else if (phaseRef.current === 'coast') {
@@ -72,6 +80,16 @@ export function Rolldown() {
     events.current = [];
     if (r.ok) { setRuns((x) => [...x, r.durationS]); setError(''); beep(880, 0.2); } else setError(r.reason);
     go('result');
+  }
+
+  function warmup() {
+    unlockAudio();
+    void keepAwake();
+    setError('');
+    setSaved('');
+    warmEnd.current = Date.now() + WARMUP_S * 1000;
+    setWarmLeft(WARMUP_S);
+    go('warmup');
   }
 
   function start() {
@@ -108,7 +126,7 @@ export function Rolldown() {
             <ol class="steps">
               <li>Échauffe-toi <b>10 minutes</b> : un pneu froid freine plus.</li>
               <li>Mets la manette du Novo Force sur le <b>niveau {level}</b>{ref ? ' (comme pour ta référence)' : ''}.</li>
-              <li>Touche « Démarrer », puis accélère au-dessus de <b>{LAUNCH_KMH} km/h</b>.</li>
+              <li>Quand l'app le demande, accélère au-dessus de <b>{LAUNCH_KMH} km/h</b>.</li>
               <li>Au bip, <b>arrête complètement de pédaler</b> et laisse la roue ralentir seule.</li>
             </ol>
             <p class="small muted" style="margin-bottom:0">
@@ -119,8 +137,18 @@ export function Rolldown() {
           </div>
           {error && <p class="small" style="color:var(--bad)">{error}</p>}
           {!connected && <p class="banner small">Connecte d'abord ton capteur de vitesse : <a href="#/connexion">Capteurs</a>.</p>}
-          <button class="primary block" disabled={!connected} onClick={start}>Démarrer le test</button>
+          <button class="primary block" disabled={!connected} onClick={warmup}><Icon name="clock" size={18} /> Échauffement de 10 min, puis test</button>
+          <button class="block" disabled={!connected} onClick={start}>Déjà échauffé : démarrer le test</button>
         </>
+      ) : phase === 'warmup' ? (
+        <div class="card" style="text-align:center;padding-top:22px">
+          <div class="small muted">Échauffement, manette sur le niveau {level}</div>
+          <div class="ride-big"><div class="v" style="color:var(--ink)">{fmtDuration(warmLeft)}</div><div class="l">avant le test</div></div>
+          <div class="activity-stats" style="justify-content:center"><Stat label="Vitesse" value={fmtNum(speed)} unit="km/h" /></div>
+          <p class="small muted">Roule à allure tranquille. Au bip, l'app passe au test.</p>
+          <button class="block" onClick={() => { events.current = []; go('launch'); }}>Passer l'échauffement</button>
+          <button class="link block" onClick={() => go('intro')}>Annuler</button>
+        </div>
       ) : phase === 'launch' || phase === 'coast' ? (
         <div class="card" style="text-align:center;padding-top:22px">
           <div class="ride-big"><div class="v" style={phase === 'coast' ? 'color:var(--ink-2)' : ''}>{fmtNum(speed)}</div><div class="l">km/h</div></div>

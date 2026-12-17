@@ -5,6 +5,8 @@ import * as db from '../io/db';
 import { Chart } from './Chart';
 import { fmtDay, fmtDuration, fmtKm, fmtNum, sessionTitle } from './format';
 import { Back, Stat } from './kit';
+import { sessionLoad } from '../core/stats';
+import { aerobicEfficiency, ftpFromRamp, intensity } from '../core/metrics';
 import { Icon } from './Icon';
 import { useAsync } from './hooks';
 import type { ComponentChildren } from 'preact';
@@ -17,6 +19,7 @@ const BEST_LABELS = { '5': '5 s', '60': '1 min', '300': '5 min', '1200': '20 min
 
 export function SessionDetail({ id, actions }: { id: string; actions?: (s: import('../core/types').Session, reload: () => void) => ComponentChildren }) {
   const [session, reload] = useAsync(() => db.getSession(id), [id]);
+  const [settings, reloadSettings] = useAsync(() => db.getSettings());
   const series = useMemo(() => session && {
     x: session.samples.map((s) => s.t),
     speed: session.samples.map((s) => s.speed),
@@ -27,6 +30,11 @@ export function SessionDetail({ id, actions }: { id: string; actions?: (s: impor
   if (!session || !series) return <div><Back href="#/historique" label="Activités" /><h1>Activité introuvable</h1></div>;
   const m = session.summary;
   const zoneTotal = m.hrZonesS.reduce((a, b) => a + b, 0);
+  const ftp = session.ftp ?? settings?.ftp ?? 200;
+  const np = m.np ?? null;
+  const load = sessionLoad(session, ftp);
+  const ef = np != null ? aerobicEfficiency(np, m.avgHr) : null;
+  const rampFtp = session.workout?.id === 'preset-ftp-ramp' && m.best['60'] != null ? ftpFromRamp(m.best['60']) : null;
 
   return (
     <div>
@@ -47,11 +55,27 @@ export function SessionDetail({ id, actions }: { id: string; actions?: (s: impor
           <Stat label="Puissance moy." value={m.avgPower} unit="W" color="var(--power)" />
           <Stat label="Puissance max" value={m.maxPower} unit="W" />
           <Stat label="Énergie" value={Math.round((m.avgPower * m.durationS) / 1000)} unit="kJ" />
+          <Stat label="Puiss. normalisée" value={np ?? '–'} unit={np != null ? 'W' : undefined} />
+          <Stat label="Intensité" value={np != null ? fmtNum(intensity(np, ftp), 2) : '–'} />
+          <Stat label="Charge" value={load} />
           <Stat label="FC moy." value={m.avgHr ?? '–'} unit={m.avgHr != null ? 'bpm' : undefined} color="var(--hr)" />
           <Stat label="FC max" value={m.maxHr ?? '–'} unit={m.maxHr != null ? 'bpm' : undefined} />
           <Stat label="Vitesse max" value={fmtNum(m.maxSpeed)} unit="km/h" />
+          {m.avgCadence != null && <Stat label="Cadence moy." value={m.avgCadence} unit="tr/min" />}
+          {ef != null && <Stat label="Efficacité" value={fmtNum(ef, 2)} unit="W/bpm" />}
         </div>
+        <div class="small muted" style="margin-top:10px">Intensité et charge calculées avec une FTP de {ftp} W. Une charge de 100 correspond à une heure à fond sur ta FTP.</div>
       </div>
+
+      {rampFtp != null && settings && (
+        <div class="card" style="border-top:3px solid var(--accent)">
+          <span class="card-title">Résultat du test : FTP de {rampFtp} W</span>
+          <div class="small muted">75 % de ta meilleure minute ({m.best['60']} W). Ta FTP actuelle est de {settings.ftp} W.</div>
+          {rampFtp !== settings.ftp
+            ? <button class="primary block" onClick={async () => { await db.saveSettings({ ...settings, ftp: rampFtp }); reloadSettings(); }}>Mettre ma FTP à {rampFtp} W</button>
+            : <div class="small" style="color:var(--ok);margin-top:8px">C'est déjà ta FTP.</div>}
+        </div>
+      )}
 
       {actions?.(session, reload)}
 

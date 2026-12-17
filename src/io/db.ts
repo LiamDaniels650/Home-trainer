@@ -1,6 +1,8 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import { summarize } from '../core/recorder';
-import { POWER_MODEL, estimatePower } from '../core/power';
+import { POWER_MODEL } from '../core/power';
+import { DEFAULT_INERTIA_KG, dynamicPowerSeries } from '../core/dynamics';
+import { equivalentMass } from '../core/rolldown';
 import { stepResults } from '../core/workout';
 import type { Draft, Route, Sample, Session, SessionRoute, Workout } from '../core/types';
 
@@ -28,6 +30,8 @@ export interface Settings {
   /** test de roue libre de référence (durée 32 → 16 km/h, niveau de manette) et date du dernier test appliqué */
   rolldown?: { refS: number; level: number; refDate: string; lastDate?: string; lastS?: number };
   strava?: StravaSettings;
+  /** date du dernier export de sauvegarde */
+  lastBackupAt?: string;
   lastSpeedDeviceId?: string;
   lastHrDeviceId?: string;
 }
@@ -126,15 +130,21 @@ export async function deleteRoute(id: string): Promise<void> {
 }
 
 /** Recalcule la puissance d'échantillons enregistrés avec une ancienne courbe (vitesse et niveau sont conservés). */
-function repower(samples: Sample[], calib: number, offsetN = 0): Sample[] {
-  return samples.map((p) => ({ ...p, power: estimatePower(p.speed, p.level, calib, offsetN) }));
+function repower(samples: Sample[], calib: number, offsetN: number, inertiaKg: number): Sample[] {
+  const powers = dynamicPowerSeries(samples, calib, offsetN, inertiaKg);
+  return samples.map((p, i) => ({ ...p, power: powers[i] }));
+}
+
+/** Masse équivalente roue + volant : mesurée par la roue libre de référence, sinon valeur prudente par défaut. */
+export function inertiaFromSettings(st: Settings): number {
+  return st.rolldown ? equivalentMass(st.rolldown.refS, st.rolldown.level) : DEFAULT_INERTIA_KG;
 }
 
 /** Séance recalculée avec la courbe Elite : puissances, résumé, résultats par étape. Inchangée si déjà à jour. */
-function upgradeSession(s: Session, calib: number, hrMax: number): Session {
+function upgradeSession(s: Session, calib: number, hrMax: number, inertiaKg: number): Session {
   if (s.powerModel === POWER_MODEL) return s;
-  const samples = repower(s.samples, calib, s.offsetN ?? 0);
-  const out: Session = { ...s, samples, summary: summarize(samples, hrMax), powerModel: POWER_MODEL };
+  const samples = repower(s.samples, calib, s.offsetN ?? 0, inertiaKg);
+  const out: Session = { ...s, samples, summary: summarize(samples, hrMax), powerModel: POWER_MODEL, inertiaKg };
   if (s.workout) out.workout = { ...s.workout, results: stepResults(samples, s.workout.steps) };
   return out;
 }
@@ -153,14 +163,15 @@ export async function recomputePowerHistory(): Promise<{ sessions: number; draft
   let sessions = 0;
   for (const s of (await store.getAll()) as Session[]) {
     if (s.powerModel === POWER_MODEL) continue;
-    await store.put(upgradeSession(s, st.calib, st.hrMax));
+    await store.put(upgradeSession(s, st.calib, st.hrMax, inertiaFromSettings(st)));
     sessions++;
   }
   const kv = tx.objectStore('kv');
   const draft = (await kv.get('draft')) as Draft | undefined;
   let draftDone = false;
   if (draft && draft.powerModel !== POWER_MODEL) {
-    await kv.put({ ...draft, samples: repower(draft.samples, st.calib, draft.offsetN ?? 0), powerModel: POWER_MODEL }, 'draft');
+    const inertiaKg = draft.inertiaKg ?? inertiaFromSettings(st);
+    await kv.put({ ...draft, samples: repower(draft.samples, st.calib, draft.offsetN ?? 0, inertiaKg), powerModel: POWER_MODEL, inertiaKg }, 'draft');
     draftDone = true;
   }
   await kv.put(POWER_MODEL, 'powerModel');
@@ -176,7 +187,7 @@ export async function exportAll(): Promise<string> {
 
 const BAD_FILE = "Ce fichier n'est pas une sauvegarde valide de l'app Home Trainer.";
 
-const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 const optNum = (v: unknown) => v === undefined || isNum(v);
 
@@ -236,14 +247,16 @@ export async function importAll(json: string): Promise<{ added: number; skipped:
     // une séance d'une ancienne sauvegarde est recalculée avec la courbe Elite
     const upToDate = s.powerModel === POWER_MODEL;
     const offsetN = isNum(s.offsetN) ? s.offsetN : 0;
-    const samples = upToDate ? s.samples : repower(s.samples, current.calib, offsetN);
+    const inertiaKg = upToDate && isNum(s.inertiaKg) ? s.inertiaKg : inertiaFromSettings(current);
+    const samples = upToDate ? s.samples : repower(s.samples, current.calib, offsetN, inertiaKg);
     const summary = summarize(samples, hrMax);
-    const clean: Session = { id: s.id, startedAt: s.startedAt, samples, summary, powerModel: POWER_MODEL };
+    const clean: Session = { id: s.id, startedAt: s.startedAt, samples, summary, powerModel: POWER_MODEL, inertiaKg };
+    if (isNum(s.ftp)) clean.ftp = s.ftp;
     if (isNum(s.stravaId)) clean.stravaId = s.stravaId;
     if (s.stravaVirtual === true) clean.stravaVirtual = true;
     if (offsetN) clean.offsetN = offsetN;
     if (s.workout && isWorkout({ id: 'x', ...s.workout }) && isNum(s.workout.ftp)) {
-      clean.workout = { name: s.workout.name, ftp: s.workout.ftp, steps: s.workout.steps, results: stepResults(samples, s.workout.steps) };
+      clean.workout = { ...(typeof s.workout.id === 'string' ? { id: s.workout.id } : {}), name: s.workout.name, ftp: s.workout.ftp, steps: s.workout.steps, results: stepResults(samples, s.workout.steps) };
     }
     if (isSessionRoute(s.route)) clean.route = s.route;
     await sessions.put(clean);
@@ -259,4 +272,17 @@ export async function importAll(json: string): Promise<{ added: number; skipped:
   }
   await tx.done;
   return { added, skipped };
+}
+
+/** Le rappel de sauvegarde s'affiche dès 5 activités, si aucun export n'a été fait depuis 30 jours. */
+export function backupDue(st: Settings, sessionCount: number, now = new Date()): boolean {
+  if (sessionCount < 5) return false;
+  if (!st.lastBackupAt) return true;
+  return now.getTime() - new Date(st.lastBackupAt).getTime() > 30 * 24 * 3600 * 1000;
+}
+
+/** Exporte la sauvegarde (partage iOS) et retient la date. */
+export async function backupNow(share: (name: string, content: string, mime: string) => Promise<void>): Promise<void> {
+  await share(`home-trainer-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`, await exportAll(), 'application/json');
+  await saveSettings({ ...(await getSettings()), lastBackupAt: new Date().toISOString() });
 }

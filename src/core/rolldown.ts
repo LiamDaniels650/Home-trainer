@@ -36,8 +36,13 @@ export function coastTime(level: number, massKg: number, offsetN: number, w: Win
 }
 
 /** Frottement en plus (N) aujourd'hui par rapport à la référence, à partir des deux durées mesurées. */
+/** Masse équivalente (roue + volant, kg) déduite de la roue libre de référence. */
+export function equivalentMass(refS: number, level: number, w: Window = DEFAULT_WINDOW): number {
+  return refS / integrate((v) => 1 / forceRef(v, level), w);
+}
+
 export function frictionOffset(refS: number, todayS: number, level: number, w: Window = DEFAULT_WINDOW): number {
-  const mass = refS / integrate((v) => 1 / forceRef(v, level), w);
+  const mass = equivalentMass(refS, level, w);
   let minF = Infinity;
   for (let k = w.to; k <= w.from; k += 0.5) minF = Math.min(minF, forceRef(kmh2ms(k), level));
   let lo = -0.95 * minF, hi = 50; // coastTime décroît quand le frottement augmente

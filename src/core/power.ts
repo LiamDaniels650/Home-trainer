@@ -8,8 +8,11 @@
  * Au-delà de 60 km/h : prolongement linéaire avec la pente du dernier intervalle.
  * Le facteur `calib` corrige les écarts propres à l'installation (pression du pneu, serrage du rouleau).
  */
-/** version de la courbe, enregistrée avec chaque séance (1 = ancienne estimation, 2 = tableau Elite) */
-export const POWER_MODEL = 2;
+/**
+ * version du calcul, enregistrée avec chaque séance :
+ * 1 = ancienne estimation, 2 = tableau Elite, 3 = tableau Elite + inertie du volant (puissance dynamique)
+ */
+export const POWER_MODEL = 3;
 
 const SPEEDS = [0, 10, 20, 30, 40, 50, 60];
 const ELITE_W: number[][] = [

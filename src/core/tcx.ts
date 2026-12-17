@@ -34,6 +34,7 @@ export function toTcx(s: Session): string {
     p.ele != null ? `<AltitudeMeters>${p.ele.toFixed(1)}</AltitudeMeters>` : '',
     `<DistanceMeters>${distOf.get(p)!.toFixed(2)}</DistanceMeters>`,
     p.hr != null ? `<HeartRateBpm><Value>${p.hr}</Value></HeartRateBpm>` : '',
+    p.cad != null ? `<Cadence>${Math.round(p.cad)}</Cadence>` : '',
     `<Extensions><ns3:TPX><ns3:Speed>${(speedOf(p) / 3.6).toFixed(3)}</ns3:Speed><ns3:Watts>${p.power}</ns3:Watts></ns3:TPX></Extensions>`,
     '</Trackpoint>',
   ].join('');

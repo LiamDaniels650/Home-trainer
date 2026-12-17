@@ -11,6 +11,7 @@ import { KIND_LABELS, powerStatus, speedForPower, targetWatts } from '../core/wo
 import { WorkoutProfile } from './WorkoutProfile';
 import type { RideView } from './ride';
 import { unlockAudio } from '../io/audio';
+import { getSensors } from '../io/ble';
 import { ADVICE_LOOKAHEAD_M, adviseLevel, gradeAt, positionAt, remainingGain } from '../core/gpx';
 import { useRef } from 'preact/hooks';
 import type { Route, RouteState } from '../core/types';
@@ -109,6 +110,7 @@ export function Ride() {
         <div style="display:flex;gap:12px">
           {sensorChip('Vitesse', v.speedState)}
           {v.hrState !== 'deconnecte' && sensorChip('Cardio', v.hrState)}
+          {getSensors().state('cadence') !== 'deconnecte' && sensorChip('Cadence', getSensors().state('cadence'))}
         </div>
         <div>
           <div class="ride-time" aria-label="Temps de séance">{fmtDuration(v.elapsedS)}</div>
@@ -125,6 +127,7 @@ export function Ride() {
       {ride.recorder.workout && <WorkoutPanel v={v} steps={ride.recorder.workout.steps} name={ride.recorder.workout.name} />}
       <div class="ride-big">
         <div class="v">{fmtNum(v.speed)}</div><div class="l">km/h</div>
+        {v.cadence != null && <div class="cad"><b class="num">{v.cadence}</b> tr/min</div>}
       </div>
       <div class="metrics">
         <div class="stat big"><div class="v">{fmtKm(v.distanceM)}<small>km</small></div><div class="l">Distance</div></div>

@@ -99,6 +99,20 @@ Pour une estimation juste :
 - garde la **même pression de pneu** et le **même serrage du rouleau** d'une séance à l'autre ;
 - le réglage **Calibration** corrige un écart constant si tu as un capteur de puissance pour comparer.
 
+### Puissance dynamique
+
+La courbe Elite vaut à vitesse stable. L'app ajoute l'énergie qui lance le volant d'inertie quand tu accélères, et
+retire celle qu'il rend quand la roue ralentit seule : en roue libre, la puissance tombe à 0 W. La masse du volant est
+mesurée par le test de roue libre de référence (10 kg par défaut avant le premier test). Avec un capteur de cadence,
+0 tr/min donne aussi 0 W.
+
+### Statistiques d'entraînement
+
+- **Puissance normalisée, intensité et charge** dans le détail de chaque activité (charge 100 = une heure à ta FTP).
+- **Forme, fatigue, fraîcheur** dans Profil, calculées sur tes charges des 6 dernières semaines et des 7 derniers jours.
+- **Efficacité cardio** (watts par pulsation) sur tes séances d'endurance d'au moins 20 minutes.
+- **Test de FTP (rampe)** dans les séances prêtes à l'emploi : à la fin, l'app propose ta nouvelle FTP (75 % de ta meilleure minute).
+
 ### Test d'étalonnage (roue libre)
 
 Le serrage du rouleau et la pression du pneu changent un peu à chaque séance. Le test de roue libre le mesure :
