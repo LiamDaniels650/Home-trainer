@@ -1,55 +1,222 @@
+/*
+ * Système visuel « Home Trainer » : inspiré du fil d'activités de Strava (sections blanches pleine largeur
+ * sur fond gris, gros chiffres), avec sa propre identité : Barlow (police de signalisation routière),
+ * un orange signal pour les actions et une couleur fixe par donnée.
+ */
+@import '@fontsource/barlow/latin-400.css';
+@import '@fontsource/barlow/latin-500.css';
+@import '@fontsource/barlow/latin-600.css';
+@import '@fontsource/barlow/latin-700.css';
+@import '@fontsource/barlow-semi-condensed/latin-600.css';
+@import '@fontsource/barlow-semi-condensed/latin-700.css';
+
 :root {
-  --bg: #0e1116; --card: #181c24; --line: #2a303c; --text: #eef1f6; --muted: #8b93a3;
-  --accent: #ff6b2c; --ok: #3ccf7a; --warn: #ffb020; --bad: #ff4d5e;
-  --z1: #7f8ea3; --z2: #3c9cff; --z3: #3ccf7a; --z4: #ffb020; --z5: #ff4d5e;
-  color-scheme: dark;
+  --page: #eceef2;
+  --surface: #ffffff;
+  --surface-2: #f6f7f9;
+  --ink: #1c1e23;
+  --ink-2: #5d626d;
+  --ink-3: #8c919b;
+  --line: #e1e4e9;
+  --accent: #e8590c;
+  --accent-press: #c94c08;
+  --accent-soft: #fdeee4;
+  --on-accent: #ffffff;
+  /* une couleur par donnée, partout dans l'app */
+  --speed: #1971c2;
+  --hr: #d6336c;
+  --power: #e8590c;
+  --ele: #2f9e44;
+  --ok: #2b8a3e;
+  --warn: #e67700;
+  --bad: #c92a2a;
+  --z1: #9aa1ad; --z2: #4dabf7; --z3: #40c057; --z4: #fab005; --z5: #fa5252;
+  /* compatibilité avec les anciens noms */
+  --text: var(--ink);
+  --muted: var(--ink-2);
+  --card: var(--surface);
+  --num: 'Barlow Semi Condensed', 'Barlow', system-ui, sans-serif;
+  --tabbar-h: 64px;
+  color-scheme: light;
 }
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #15171c;
+    --surface: #1f2228;
+    --surface-2: #272b32;
+    --ink: #eceef2;
+    --ink-2: #a5abb6;
+    --ink-3: #7b818c;
+    --line: #2f333b;
+    --accent: #ff7a33;
+    --accent-press: #ff9257;
+    --accent-soft: #3a2518;
+    --speed: #4dabf7;
+    --hr: #f06595;
+    --power: #ff8c42;
+    --ele: #51cf66;
+    --ok: #51cf66;
+    --warn: #fcc419;
+    --bad: #ff6b6b;
+    color-scheme: dark;
+  }
+}
+
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--bg); color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
-.app { min-height: 100dvh; display: flex; flex-direction: column; }
-main { flex: 1; padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 84px); max-width: 720px; width: 100%; margin: 0 auto; }
-h1 { font-size: 26px; margin: 8px 0 16px; }
-h2 { font-size: 18px; margin: 20px 0 10px; color: var(--muted); font-weight: 600; }
-.tabs { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: #12161dee; backdrop-filter: blur(8px);
-  border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
-.tabs a { flex: 1; text-align: center; padding: 14px 0; color: var(--muted); text-decoration: none; font-size: 14px; }
-.tabs a.on { color: var(--accent); font-weight: 600; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+html, body {
+  margin: 0; background: var(--page); color: var(--ink);
+  font: 400 16px/1.45 'Barlow', system-ui, -apple-system, sans-serif;
+  -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
+}
+a { color: var(--accent); text-decoration: none; }
+.app { min-height: 100dvh; }
+main {
+  max-width: 720px; margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 8px) 16px calc(env(safe-area-inset-bottom) + var(--tabbar-h) + 24px);
+}
+main.no-tabs { padding-bottom: calc(env(safe-area-inset-bottom) + 24px); }
+
+/* titres */
+h1 { font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; margin: 12px 0 14px; }
+h2 { font-size: 17px; font-weight: 600; color: var(--ink); margin: 22px 0 8px; }
+.back { display: inline-flex; align-items: center; gap: 2px; color: var(--ink-2); font-weight: 500; font-size: 15px; margin-top: 6px; }
+.back .icon { margin-left: -6px; }
+
+/* sections pleine largeur sur mobile (façon fil d'activités), cartes arrondies sur grand écran */
+.card {
+  background: var(--surface); margin: 0 -16px 8px; padding: 14px 16px;
+}
+@media (min-width: 600px) { .card { margin: 0 0 10px; border-radius: 12px; } }
+.card > b:first-child, .card-title { display: block; font-weight: 600; font-size: 16px; margin-bottom: 6px; }
+
 .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.muted { color: var(--muted); }
-.small { font-size: 13px; }
-button, .btn { appearance: none; border: 0; border-radius: 12px; padding: 14px 18px; font-size: 17px; font-weight: 600;
-  background: var(--line); color: var(--text); cursor: pointer; text-decoration: none; display: inline-block; text-align: center; }
-button.primary, .btn.primary { background: var(--accent); color: #fff; }
-button.danger { background: var(--bad); color: #fff; }
-button:disabled { opacity: .4; }
+.muted { color: var(--ink-2); }
+.small { font-size: 14px; line-height: 1.4; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+code { font-size: 13px; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+
+/* statistiques : libellé discret au-dessus, valeur en chiffres étroits */
+.stat .l { font-size: 13px; color: var(--ink-2); line-height: 1.2; }
+.stat .v { font-family: var(--num); font-weight: 600; font-size: 24px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.stat .v small, .unit { font-family: 'Barlow', sans-serif; font-size: 0.55em; font-weight: 500; color: var(--ink-2); margin-left: 2px; }
+/* les statistiques ont leur libellé sous la valeur dans le code : on remet le libellé au-dessus */
+.stat { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+
+/* boutons */
+button, .btn {
+  appearance: none; font: 600 16px/1.2 'Barlow', sans-serif; border-radius: 10px; padding: 13px 16px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink); text-align: center; display: inline-block;
+  transition: background .12s;
+}
+button:active, .btn:active { background: var(--surface-2); }
+button.primary, .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.primary:active, .btn.primary:active { background: var(--accent-press); }
+button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+button:disabled { opacity: .45; cursor: default; }
 button.block, .btn.block { width: 100%; display: block; margin-top: 10px; }
-input, select { width: 100%; padding: 12px; font-size: 17px; border-radius: 10px; border: 1px solid var(--line); background: #0b0e13; color: var(--text); }
-label { display: block; margin: 12px 0 6px; color: var(--muted); font-size: 14px; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.stat .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.stat .l { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-.banner { background: #3a2a10; border: 1px solid var(--warn); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
-.badge { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #fc4c0222; color: #fc4c02; }
-.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; background: var(--muted); }
+button.mini { padding: 7px 12px; font-size: 14px; border-radius: 8px; }
+button.link { border: 0; background: none; color: var(--accent); padding: 8px 0; }
+button.text-danger { border: 0; background: none; color: var(--bad); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* formulaires */
+input, select {
+  width: 100%; padding: 11px 12px; font: 500 16px 'Barlow', sans-serif; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
+}
+label { display: block; margin: 14px 0 6px; color: var(--ink-2); font-size: 14px; font-weight: 500; }
+.card label:first-child { margin-top: 2px; }
+input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+
+/* bandeaux d'information */
+.banner {
+  background: var(--accent-soft); border-radius: 10px; padding: 12px 14px; margin: 0 0 10px; font-size: 15px;
+  border-left: 3px solid var(--accent);
+}
+.banner b { display: block; margin-bottom: 2px; }
+.badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; background: var(--ink-3); vertical-align: 1px; }
 .dot.connecte { background: var(--ok); } .dot.connexion, .dot.reconnexion { background: var(--warn); }
-.ride-time { text-align: center; font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }
-.ride-status { display: block; font-size: 14px; color: var(--warn); }
-.ride-big { text-align: center; margin: 8px 0 14px; }
-.ride-big .v { font-size: 96px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -2px; }
-.ride-big .l { color: var(--muted); font-size: 16px; }
-.stat.big { margin: 0; text-align: center; }
-.stat.big .v { font-size: 38px; }
-.stat.level .row { justify-content: space-between; margin-top: 4px; }
-.stat.level button { width: 52px; height: 52px; padding: 0; font-size: 28px; border-radius: 50%; }
-button.mini { padding: 8px 12px; font-size: 14px; border-radius: 9px; }
-.step-edit label { font-size: 12px; }
-.wk { padding: 12px 14px; }
-.wk-top { display: flex; justify-content: space-between; align-items: baseline; }
-.wk-name { font-weight: 700; font-size: 18px; }
-.wk-count { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.wk-target { display: flex; justify-content: space-between; margin-top: 6px; font-size: 15px; }
-.wk-target b { font-size: 22px; }
 .st-ok { color: var(--ok); } .st-low { color: var(--warn); } .st-high { color: var(--bad); }
-.tabs a { font-size: 12.5px; }
+.icon { flex: none; display: inline-block; vertical-align: middle; }
+
+/* barre du bas : icônes + bouton central « Rouler » */
+.tabs {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 10; display: flex; align-items: flex-end;
+  height: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); padding: 0 4px env(safe-area-inset-bottom);
+  background: var(--surface); border-top: 1px solid var(--line);
+}
+.tabs a {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 9px;
+  color: var(--ink-3); font-size: 11.5px; font-weight: 500;
+}
+.tabs a.on { color: var(--ink); }
+.tabs a.on .icon { color: var(--accent); }
+.tabs a.go { color: var(--ink); }
+.tabs a.go .round {
+  width: 54px; height: 54px; border-radius: 50%; background: var(--accent); color: var(--on-accent);
+  display: grid; place-items: center; margin-top: -22px; box-shadow: 0 4px 14px rgba(232, 89, 12, .35);
+  border: 4px solid var(--surface);
+}
+
+/* liste d'activités (accueil, historique) */
+.activity { display: block; color: inherit; }
+.activity-head { display: flex; align-items: center; gap: 10px; }
+.activity-head .avatar {
+  width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: var(--accent-soft); color: var(--accent);
+}
+.activity-title { font-size: 18px; font-weight: 700; line-height: 1.2; margin: 10px 0 8px; color: var(--ink); }
+.activity-meta { font-size: 13px; color: var(--ink-2); }
+.activity-stats { display: flex; gap: 22px; }
+.activity .spark { margin-top: 10px; }
+
+/* écran de séance */
+.ride { padding-top: 4px; }
+.ride-top { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 10px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.ride-time { font-family: var(--num); font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ride-status { display: block; font-family: 'Barlow', sans-serif; font-size: 14px; font-weight: 600; color: var(--warn); text-align: right; }
+.ride-big { text-align: center; margin: 6px 0 14px; }
+.ride-big .v { font-family: var(--num); font-size: 104px; font-weight: 700; line-height: .95; letter-spacing: -2px; font-variant-numeric: tabular-nums; color: var(--speed); }
+.ride-big .l { color: var(--ink-2); font-size: 15px; font-weight: 500; }
+.metrics { display: grid; grid-template-columns: 1fr 1fr; background: var(--line); gap: 1px; margin: 0 -16px 8px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+@media (min-width: 600px) { .metrics { margin: 0 0 10px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); } }
+.metrics > .stat.big { background: var(--surface); margin: 0; padding: 14px 16px; text-align: left; border: 0; border-radius: 0; }
+.stat.big .v { font-size: 40px; font-weight: 700; }
+.stat.big .l { font-size: 14px; }
+.stat.level .row { justify-content: flex-start; gap: 14px; margin-top: 2px; }
+.stat.level button { width: 44px; height: 44px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.ride-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+.ride-actions button { margin: 0; padding: 16px; font-size: 17px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+
+/* panneaux séance guidée / route */
+.wk { padding: 14px 16px; }
+.wk-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.wk-name { font-weight: 700; font-size: 18px; }
+.wk-count { font-family: var(--num); font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wk-target { display: flex; justify-content: space-between; margin-top: 4px; font-size: 15px; color: var(--ink-2); }
+.wk-target b { font-family: var(--num); font-size: 24px; color: var(--ink); font-weight: 700; }
+
+/* éditeur */
+.step-edit label { font-size: 13px; }
+.step-edit { border-left: 4px solid var(--line); }
+
+/* tableaux simples */
+.table-row { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.table-row:first-of-type { border-top: 0; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+
+/* accueil */
+.start { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.start .card-title { margin-bottom: 2px; }
+.start button { display: inline-flex; align-items: center; gap: 6px; padding: 12px 18px; white-space: nowrap; }
+.week-bars { display: flex; gap: 8px; margin-top: 14px; }
+.wb { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-3); }
+.wb-track { width: 100%; height: 46px; border-radius: 6px; background: var(--surface-2); display: flex; align-items: flex-end; overflow: hidden; }
+.wb-fill { width: 100%; background: var(--accent); border-radius: 6px 6px 0 0; }
+.wb.today span { color: var(--ink); font-weight: 700; }
+.stat.level { flex-direction: column; }
+.ride-actions .danger { display: flex; }

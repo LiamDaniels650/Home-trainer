@@ -12,6 +12,7 @@ import { Rolldown } from './ui/Rolldown';
 import { StravaActions } from './ui/StravaActions';
 import * as db from './io/db';
 import { handleOAuthRedirect } from './io/strava';
+import { Icon } from './ui/Icon';
 import { Ride } from './ui/Ride';
 
 export function navigate(path: string): void {
@@ -32,13 +33,19 @@ export function useRoute(): string {
   return path;
 }
 
-const TABS: [string, string][] = [
-  ['/', 'Accueil'],
-  ['/seances', 'Séances'],
-  ['/historique', 'Historique'],
-  ['/progression', 'Progression'],
-  ['/parametres', 'Réglages'],
+/** Onglets : chemin, libellé, icône, autres chemins qui allument l'onglet. */
+const TABS: [string, string, string, string[]][] = [
+  ['/', 'Accueil', 'home', []],
+  ['/seances', 'Séances', 'target-arrow', ['/routes']],
+  ['/connexion', 'Rouler', 'bike', ['/seance', '/etalonnage']],
+  ['/historique', 'Activités', 'list-details', []],
+  ['/progression', 'Profil', 'chart-line', ['/parametres']],
 ];
+
+function isOn(path: string, p: string, also: string[]): boolean {
+  if (p === '/') return path === '/';
+  return [p, ...also].some((x) => path === x || path.startsWith(x + '/') || path.startsWith(x + '?'));
+}
 
 function Screen({ path, notice }: { path: string; notice: string }) {
   if (path === '/connexion') return <Connect />;
@@ -72,7 +79,7 @@ function useStravaRedirect(): [boolean, string] {
         if (r) {
           await db.saveSettings(r.settings);
           history.replaceState(null, '', r.cleanUrl.split('#')[0] + '#/parametres');
-          notice = 'Strava est connecté ✓';
+          notice = 'Strava est connecté.';
         }
       } catch (e) {
         history.replaceState(null, '', location.pathname + '#/parametres');
@@ -92,11 +99,14 @@ export function App() {
   const inRide = path === '/seance';
   return (
     <div class="app">
-      <main><Screen path={path} notice={notice} /></main>
+      <main class={inRide ? 'no-tabs' : ''}><Screen path={path} notice={notice} /></main>
       {!inRide && (
-        <nav class="tabs">
-          {TABS.map(([p, label]) => (
-            <a href={'#' + p} class={(p === '/' ? path === '/' : path.startsWith(p)) ? 'on' : ''}>{label}</a>
+        <nav class="tabs" aria-label="Navigation">
+          {TABS.map(([p, label, icon, also]) => (
+            <a href={'#' + p} class={(p === '/connexion' ? 'go ' : '') + (isOn(path, p, also) ? 'on' : '')} aria-current={isOn(path, p, also) ? 'page' : undefined}>
+              {p === '/connexion' ? <span class="round"><Icon name={icon} size={26} stroke={2} /></span> : <Icon name={icon} size={24} />}
+              <span>{label}</span>
+            </a>
           ))}
         </nav>
       )}

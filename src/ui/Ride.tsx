@@ -6,6 +6,7 @@ import { fmtDuration, fmtKm, fmtNum } from './format';
 import { useAsync } from './hooks';
 import { activeRide, finishRide } from './ride';
 import { ConfirmButton } from './ConfirmButton';
+import { Icon } from './Icon';
 import { KIND_LABELS, powerStatus, speedForPower, targetWatts } from '../core/workout';
 import { WorkoutProfile } from './WorkoutProfile';
 import type { RideView } from './ride';
@@ -27,7 +28,7 @@ function RoutePanel({ route, rs, level, baseLevel, onSetLevel }:
   const lastAdvice = useRef<number | null>(null);
   const changedAt = useRef(0);
   if (rs.done) {
-    return <div class="card wk"><b>{route.name} terminée ✓</b><div class="small muted">{fmtKm(route.distanceM)} km bouclés. L'enregistrement continue en roue libre. Touche « Terminer » quand tu veux.</div></div>;
+    return <div class="card wk"><b>{route.name} : route terminée</b><div class="small muted">{fmtKm(route.distanceM)} km bouclés. L'enregistrement continue en roue libre. Touche « Terminer » quand tu veux.</div></div>;
   }
   const grade = gradeAt(route, rs.distM);
   // conseil calculé sur les 300 m à venir, et stabilisé (voir adviseLevel)
@@ -41,7 +42,7 @@ function RoutePanel({ route, rs, level, baseLevel, onSetLevel }:
         <span class="wk-name" style={`color:${gradeColor(grade)}`}>{fmtNum(grade)} %</span>
         {advice !== level
           ? <button class="primary mini" onClick={() => onSetLevel(advice)}>Passe au niveau {advice}</button>
-          : <span class="small st-ok" style="font-weight:600">Niveau {level} ✓</span>}
+          : <span class="small st-ok" style="font-weight:600;display:inline-flex;gap:4px;align-items:center"><Icon name="check" size={16} stroke={2.4} />Niveau {level}</span>}
       </div>
       <div style="margin-top:6px"><RouteProfile points={route.points} pos={rs.distM} height={60} /></div>
       <div style="display:flex;gap:10px;align-items:center;margin-top:6px">
@@ -59,7 +60,7 @@ function RoutePanel({ route, rs, level, baseLevel, onSetLevel }:
 
 function WorkoutPanel({ v, steps, name }: { v: RideView; steps: import('../core/types').WorkoutStep[]; name: string }) {
   if (v.workoutDone) {
-    return <div class="card wk"><b>{name} terminée ✓</b><div class="small muted">L'enregistrement continue en roue libre. Touche « Terminer » quand tu veux.</div></div>;
+    return <div class="card wk"><b>{name} : séance terminée</b><div class="small muted">L'enregistrement continue en roue libre. Touche « Terminer » quand tu veux.</div></div>;
   }
   const pos = v.step;
   if (!pos) return null;
@@ -98,39 +99,54 @@ export function Ride() {
   const zone = v.hr != null && settings ? hrZone(v.hr, settings.hrMax) : null;
   const status = v.paused ? 'En pause' : v.autoPaused ? 'Pause auto (roue arrêtée)' : null;
 
+  const sensorChip = (label: string, st: string) => (
+    <span class="chip"><span class={'dot ' + st} />{label}</span>
+  );
+
   return (
     <div class="ride">
+      <div class="ride-top">
+        <div style="display:flex;gap:12px">
+          {sensorChip('Vitesse', v.speedState)}
+          {v.hrState !== 'deconnecte' && sensorChip('Cardio', v.hrState)}
+        </div>
+        <div>
+          <div class="ride-time" aria-label="Temps de séance">{fmtDuration(v.elapsedS)}</div>
+          {status && <span class="ride-status">{status}</span>}
+        </div>
+      </div>
       {(v.speedState === 'reconnexion' || v.hrState === 'reconnexion') && (
-        <div class="banner small">Reconnexion {v.speedState === 'reconnexion' ? 'du capteur de vitesse' : 'de la ceinture'}… l'enregistrement continue.</div>
+        <div class="banner small">Reconnexion {v.speedState === 'reconnexion' ? 'du capteur de vitesse' : 'de la ceinture'} en cours. L'enregistrement continue.</div>
       )}
       {ride.recorder.route && ride.recorder.routeState && settings && (
         <RoutePanel route={ride.recorder.route} rs={ride.recorder.routeState} level={v.level} baseLevel={settings.defaultLevel}
           onSetLevel={(n) => { unlockAudio(); ride.setLevel(n); }} />
       )}
       {ride.recorder.workout && <WorkoutPanel v={v} steps={ride.recorder.workout.steps} name={ride.recorder.workout.name} />}
-      <div class="ride-time">{fmtDuration(v.elapsedS)}{status && <span class="ride-status">{status}</span>}</div>
       <div class="ride-big">
         <div class="v">{fmtNum(v.speed)}</div><div class="l">km/h</div>
       </div>
-      <div class="grid2">
-        <div class="card stat big"><div class="v">{fmtKm(v.distanceM)}</div><div class="l">Distance (km)</div></div>
-        <div class="card stat big"><div class="v">{v.power}</div><div class="l">Watts (estimés)</div></div>
-        <div class="card stat big" style={zone != null ? `border-color:var(--z${zone + 1})` : ''}>
-          <div class="v" style={zone != null ? `color:var(--z${zone + 1})` : ''}>{v.hr ?? '–'}</div>
-          <div class="l">{zone != null ? ZONE_NAMES[zone] : v.hrState === 'deconnecte' ? 'FC (non connectée)' : 'FC (bpm)'}</div>
+      <div class="metrics">
+        <div class="stat big"><div class="v">{fmtKm(v.distanceM)}<small>km</small></div><div class="l">Distance</div></div>
+        <div class="stat big"><div class="v" style="color:var(--power)">{v.power}<small>W</small></div><div class="l">Puissance estimée</div></div>
+        <div class="stat big">
+          <div class="v" style={`color:${zone != null ? `var(--z${zone + 1})` : 'var(--hr)'}`}>{v.hr ?? '–'}{v.hr != null && <small>bpm</small>}</div>
+          <div class="l">{zone != null ? ZONE_NAMES[zone] : v.hrState === 'deconnecte' ? 'Cardio non connectée' : 'Fréquence cardiaque'}</div>
         </div>
-        <div class="card stat big level">
-          <div class="l">Niveau résistance</div>
+        <div class="stat big level">
+          <div class="l">Niveau de la manette</div>
           <div class="row">
-            <button aria-label="Niveau moins" onClick={() => { unlockAudio(); ride.setLevel(v.level - 1); }} disabled={v.level <= 1}>−</button>
+            <button aria-label="Niveau moins" onClick={() => { unlockAudio(); ride.setLevel(v.level - 1); }} disabled={v.level <= 1}><Icon name="minus" size={20} /></button>
             <div class="v">{v.level}</div>
-            <button aria-label="Niveau plus" onClick={() => { unlockAudio(); ride.setLevel(v.level + 1); }} disabled={v.level >= 8}>+</button>
+            <button aria-label="Niveau plus" onClick={() => { unlockAudio(); ride.setLevel(v.level + 1); }} disabled={v.level >= 8}><Icon name="plus" size={20} /></button>
           </div>
         </div>
       </div>
-      <div class="grid2" style="margin-top:8px">
-        <button class="block" onClick={() => { unlockAudio(); ride.togglePause(); }}>{v.paused ? 'Reprendre' : 'Pause'}</button>
-        <ConfirmButton class="danger block" confirmLabel="Confirmer la fin" onConfirm={async () => {
+      <div class="ride-actions">
+        <button onClick={() => { unlockAudio(); ride.togglePause(); }}>
+          <Icon name={v.paused ? 'player-play' : 'player-pause'} size={20} />{v.paused ? 'Reprendre' : 'Pause'}
+        </button>
+        <ConfirmButton class="danger" confirmLabel="Confirmer la fin" onConfirm={async () => {
           try {
             const s = await finishRide();
             navigate(s ? '/historique/' + s.id : '/');
@@ -140,7 +156,7 @@ export function Ride() {
         }}>Terminer</ConfirmButton>
       </div>
       {error && <p class="small" style="color:var(--bad)">{error}</p>}
-      <a class="small muted" style="display:block;text-align:center;margin-top:14px" href="#/connexion">Capteurs</a>
+      <a class="btn block" style="border:0;background:none;color:var(--ink-2)" href="#/connexion">Capteurs et étalonnage</a>
     </div>
   );
 }
