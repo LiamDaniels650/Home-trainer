@@ -1,4 +1,4 @@
-import { personalRecords, weeklyTotals } from '../core/stats';
+import { weeklyTotals } from '../core/stats';
 import type { Session } from '../core/types';
 import * as db from '../io/db';
 import { fmtHM, fmtKm, fmtNum } from './format';
@@ -7,8 +7,9 @@ import { Spark, Stat } from './kit';
 import { fitnessSeries } from '../core/metrics';
 import { dailyLoads, efficiencyTrend } from '../core/stats';
 import { useAsync } from './hooks';
+import { useMemo } from 'preact/hooks';
+import { CURVE_DURATIONS, bestCurve, curveLabel } from '../core/powercurve';
 
-const LABELS = { '5': '5 secondes', '60': '1 minute', '300': '5 minutes', '1200': '20 minutes' } as const;
 
 /** Durée par semaine sur les 8 dernières semaines (barres). */
 function WeeksChart({ sessions }: { sessions: Session[] }) {
@@ -99,6 +100,58 @@ function EfficiencyCard({ sessions, ftp }: { sessions: Session[]; ftp: number })
   );
 }
 
+/** Courbe de puissance : record absolu et 90 derniers jours, de 5 s à 1 h. */
+function PowerCurveCard({ sessions }: { sessions: Session[] }) {
+  const { all, recent } = useMemo(() => {
+    const limit = Date.now() - 90 * 86400000;
+    return { all: bestCurve(sessions), recent: bestCurve(sessions, (s) => Date.parse(s.startedAt) >= limit) };
+  }, [sessions]);
+  const idx = all.values.map((v, i) => (v != null ? i : -1)).filter((i) => i >= 0);
+  if (!idx.length) {
+    return (
+      <div class="card">
+        <span class="card-title">Courbe de puissance</span>
+        <div class="small muted">Elle apparaîtra après ta première activité.</div>
+      </div>
+    );
+  }
+  const W = 320, H = 130, n = CURVE_DURATIONS.length;
+  const vals = [...all.values, ...recent.values].filter((v) => v != null) as number[];
+  const max = Math.max(...vals), min = Math.min(...vals) * 0.85;
+  const x = (i: number) => (i / (n - 1)) * W;
+  // échelle resserrée sur la plage utile, pour bien voir les écarts
+  const y = (v: number) => H - 6 - ((v - min) / Math.max(1, max - min)) * (H - 14);
+  const line = (vals: (number | null)[]) => vals.map((v, i) => (v == null ? null : `${x(i).toFixed(1)},${y(v).toFixed(1)}`)).filter(Boolean).join(' ');
+  const KEY = [5, 60, 300, 1200, 3600];
+  return (
+    <div class="card">
+      <span class="card-title">Courbe de puissance</span>
+      <div class="legend small"><span><i style="background:var(--power)" />90 derniers jours</span><span><i style="background:var(--ink-3)" />Record absolu</span></div>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" style="display:block;margin-top:6px" aria-label="Courbe de puissance">
+        <polyline points={line(all.values)} fill="none" stroke="var(--ink-3)" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" />
+        <polyline points={line(recent.values)} fill="none" stroke="var(--power)" stroke-width="2.4" vector-effect="non-scaling-stroke" />
+      </svg>
+      <div class="row small muted" style="font-size:11px">{CURVE_DURATIONS.map((d) => <span>{curveLabel(d)}</span>)}</div>
+      <div style="margin-top:8px">
+        {KEY.map((d) => {
+          const i = CURVE_DURATIONS.indexOf(d);
+          const rec = all.values[i], id = all.ids[i], last = recent.values[i];
+          return rec == null ? (
+            <div class="list-row"><span class="avatar"><Icon name="trophy" size={18} /></span><span class="list-title" style="flex:1">{curveLabel(d)}</span><span class="muted">Pas encore</span></div>
+          ) : (
+            <a class="list-row link-row" href={'#/historique/' + id}>
+              <span class="avatar on"><Icon name="trophy" size={18} /></span>
+              <div style="flex:1"><div class="list-title">{curveLabel(d)}</div>{last != null && last !== rec && <div class="small muted">90 derniers jours : {last} W</div>}</div>
+              <span class="num" style="font-size:22px;font-weight:700;color:var(--ink)">{rec}<span class="unit">W</span></span>
+              <Icon name="chevron-right" size={18} class="muted" />
+            </a>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function endOfDay(d: Date) { const e = new Date(d); e.setHours(23, 59, 59, 999); return e; }
 
 export function Progress() {
@@ -106,7 +159,6 @@ export function Progress() {
   const [settings] = useAsync(() => db.getSettings());
   if (!sessions || !settings) return null;
   const { week, month } = weeklyTotals(sessions, new Date());
-  const rec = personalRecords(sessions);
   const all = sessions.reduce((a, s) => ({ d: a.d + s.summary.distanceM, t: a.t + s.summary.durationS }), { d: 0, t: 0 });
   return (
     <div>
@@ -141,25 +193,7 @@ export function Progress() {
       <FitnessCard sessions={sessions} ftp={settings.ftp} />
       <WeeksChart sessions={sessions} />
       <EfficiencyCard sessions={sessions} ftp={settings.ftp} />
-      <h2>Records de puissance</h2>
-      <div class="card">
-        {(Object.keys(LABELS) as (keyof typeof LABELS)[]).map((k) => (
-          rec[k] ? (
-            <a class="list-row link-row" href={'#/historique/' + rec[k]!.sessionId}>
-              <span class="avatar on"><Icon name="trophy" size={18} /></span>
-              <span style="flex:1" class="list-title">{LABELS[k]}</span>
-              <span class="num" style="font-size:22px;font-weight:700;color:var(--ink)">{rec[k]!.watts}<span class="unit">W</span></span>
-              <Icon name="chevron-right" size={18} class="muted" />
-            </a>
-          ) : (
-            <div class="list-row">
-              <span class="avatar"><Icon name="trophy" size={18} /></span>
-              <span style="flex:1" class="list-title">{LABELS[k]}</span>
-              <span class="muted">Pas encore</span>
-            </div>
-          )
-        ))}
-      </div>
+      <PowerCurveCard sessions={sessions} />
       <p class="small muted" style="text-align:center">Puissances estimées à partir de la courbe Elite du Novo Force.</p>
     </div>
   );

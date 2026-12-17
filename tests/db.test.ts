@@ -266,3 +266,15 @@ test('import : journal des capteurs conservé, entrées invalides retirées', as
   await db.importAll(JSON.stringify({ app: 'home-trainer', version: 1, sessions: [s] }));
   expect((await db.getSession('lg'))!.sensorLog).toEqual([{ at: 1, kind: 'hr', type: 'connecte' }]);
 });
+
+test('réglages : modifications rapprochées, aucune ne se perd', async () => {
+  await Promise.all([
+    db.updateSettings((c) => ({ goals: { ...c.goals, sessions: 3 } })),
+    db.updateSettings((c) => ({ goals: { ...c.goals, hours: 3 } })),
+    db.updateSettings((c) => ({ goals: { ...c.goals, load: 250 } })),
+    db.updateSettings(() => ({ hrMax: 185 })),
+  ]);
+  const s = await db.getSettings();
+  expect(s.goals).toEqual({ sessions: 3, hours: 3, load: 250 });
+  expect(s.hrMax).toBe(185);
+});

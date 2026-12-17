@@ -113,6 +113,13 @@ mesurée par le test de roue libre de référence (10 kg par défaut avant le pr
 - **Efficacité cardio** (watts par pulsation) sur tes séances d'endurance d'au moins 20 minutes.
 - **Test de FTP (rampe)** dans les séances prêtes à l'emploi : à la fin, l'app propose ta nouvelle FTP (75 % de ta meilleure minute).
 
+### Séance du jour, objectifs, courbe de puissance
+
+- **Séance du jour** (accueil) : proposée d'après ta fraîcheur, ta dernière séance intense et ton dernier test de FTP.
+- **Objectifs de la semaine** (Réglages) : séances, heures et charge, avec des jauges sur l'accueil.
+- **Courbe de puissance** (Profil) : meilleure puissance de 5 s à 1 h, record absolu et 90 derniers jours.
+- **Zones de puissance** (détail d'une activité) : temps passé dans les 7 zones, d'après ta FTP.
+
 ### Test d'étalonnage (roue libre)
 
 Le serrage du rouleau et la pression du pneu changent un peu à chaque séance. Le test de roue libre le mesure :

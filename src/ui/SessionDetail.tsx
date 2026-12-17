@@ -1,6 +1,6 @@
 import { useMemo } from 'preact/hooks';
 import { navigate } from '../app';
-import { ZONE_NAMES } from '../core/zones';
+import { POWER_ZONE_NAMES, ZONE_NAMES, powerZoneTimes } from '../core/zones';
 import * as db from '../io/db';
 import { Chart } from './Chart';
 import { fmtDay, fmtDuration, fmtKm, fmtNum, sessionTitle } from './format';
@@ -128,6 +128,26 @@ export function SessionDetail({ id, actions }: { id: string; actions?: (s: impor
       <Chart title="Vitesse" unit="km/h" x={series.x} y={series.speed} token="--speed" decimals={1} />
 
       {session.sensorLog && <SensorLogCard log={session.sensorLog} />}
+
+      {(() => {
+        const pz = powerZoneTimes(session.samples.map((p) => p.power), ftp);
+        const total = pz.reduce((a, b) => a + b, 0);
+        if (!total) return null;
+        return (
+          <div class="card">
+            <div class="row" style="align-items:baseline"><span class="list-title">Zones de puissance</span><span class="small muted">FTP {ftp} W</span></div>
+            {pz.map((s, i) => (
+              <div class="row small" style="margin:6px 0">
+                <span style="width:120px">{POWER_ZONE_NAMES[i]}</span>
+                <span style="flex:1;background:var(--surface-2);border-radius:4px;height:10px;overflow:hidden">
+                  <span style={`display:block;height:100%;width:${(100 * s) / total}%;background:var(--p${i + 1})`} />
+                </span>
+                <span class="num" style="width:52px;text-align:right">{fmtDuration(s)}</span>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
 
       {zoneTotal > 0 && (
         <div class="card">

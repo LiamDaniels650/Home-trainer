@@ -21,7 +21,11 @@ export function SettingsScreen({ notice }: { notice?: string }) {
   const [msg, setMsg] = useState(notice ?? '');
   if (!loaded) return null;
   const s = loaded;
-  const save = async (patch: Partial<db.Settings>) => { await db.saveSettings({ ...s, ...patch }); reload(); };
+  /** Enregistre à partir des réglages à jour (jamais de la copie affichée) : deux champs modifiés vite ne s'écrasent pas. */
+  const save = async (patch: Partial<db.Settings> | ((cur: db.Settings) => Partial<db.Settings>)) => {
+    await db.updateSettings((cur) => (typeof patch === 'function' ? patch(cur) : patch));
+    reload();
+  };
   /** Valeur saisie si elle est dans les limites ; sinon l'ancienne valeur est remise à l'écran. */
   const num = (el: HTMLInputElement, min: number, max: number, fallback: number) => {
     const n = Number(el.value.replace(',', '.'));
@@ -42,7 +46,7 @@ export function SettingsScreen({ notice }: { notice?: string }) {
       <h2>Vélo et home trainer</h2>
       <div class="card">
         <label>Circonférence de la roue arrière (mm)</label>
-        <input inputMode="numeric" value={s.circumferenceMm} onChange={(e) => save({ circumferenceMm: num(e.currentTarget, 1000, 3000, s.circumferenceMm) })} />
+        <input inputMode="numeric" key={'f1-' + String(s.circumferenceMm)} defaultValue={s.circumferenceMm} onChange={(e) => save({ circumferenceMm: num(e.currentTarget, 1000, 3000, s.circumferenceMm) })} />
         <div class="small muted" style="margin-top:6px">Repères : 2096 mm pour un pneu 700×23c, 2105 pour 25c, 2136 pour 28c, 2155 pour 32c. Le plus précis : marque le pneu, fais un tour de roue au sol et mesure.</div>
 
         <label>Niveau de résistance par défaut (manette)</label>
@@ -51,7 +55,7 @@ export function SettingsScreen({ notice }: { notice?: string }) {
         </select>
 
         <label>Calibration de la puissance (×)</label>
-        <input inputMode="decimal" value={String(s.calib).replace('.', ',')} onChange={(e) => save({ calib: num(e.currentTarget, 0.5, 1.5, s.calib) })} />
+        <input inputMode="decimal" key={'f2-' + String(String(s.calib).replace('.', ','))} defaultValue={String(s.calib).replace('.', ',')} onChange={(e) => save({ calib: num(e.currentTarget, 0.5, 1.5, s.calib) })} />
         <div class="small muted" style="margin-top:6px">Exemple au niveau {s.defaultLevel} à 30 km/h : {estimatePower(30, s.defaultLevel, s.calib)} W estimés. Courbe officielle Elite pour le Novo Force. Laisse 1 si tu n'as pas de capteur de puissance pour comparer : garde surtout la même pression de pneu et le même serrage du rouleau d'une séance à l'autre.</div>
 
         <label class="check-row">
@@ -60,10 +64,21 @@ export function SettingsScreen({ notice }: { notice?: string }) {
         </label>
       </div>
 
+      <h2>Objectifs de la semaine</h2>
+      <div class="card">
+        <div class="small muted">Laisse 0 pour ne pas fixer d'objectif. Ils s'affichent sur l'accueil.</div>
+        <div class="grid2" style="grid-template-columns:1fr 1fr 1fr">
+          <div><label>Séances</label><input inputMode="numeric" key={'f3-' + String(s.goals?.sessions ?? 0)} defaultValue={s.goals?.sessions ?? 0} onChange={(e) => { const v = Math.round(num(e.currentTarget, 0, 14, s.goals?.sessions ?? 0)); save((c) => ({ goals: { ...c.goals, sessions: v } })); }} /></div>
+          <div><label>Heures</label><input inputMode="decimal" key={'f4-' + String(String(s.goals?.hours ?? 0).replace('.', ','))} defaultValue={String(s.goals?.hours ?? 0).replace('.', ',')} onChange={(e) => { const v = num(e.currentTarget, 0, 30, s.goals?.hours ?? 0); save((c) => ({ goals: { ...c.goals, hours: v } })); }} /></div>
+          <div><label>Charge</label><input inputMode="numeric" key={'f5-' + String(s.goals?.load ?? 0)} defaultValue={s.goals?.load ?? 0} onChange={(e) => { const v = Math.round(num(e.currentTarget, 0, 1500, s.goals?.load ?? 0)); save((c) => ({ goals: { ...c.goals, load: v } })); }} /></div>
+        </div>
+        <div class="small muted" style="margin-top:8px">Repère pour la charge : 100 = une heure à fond sur ta FTP ; 250 à 400 par semaine pour un entraînement régulier.</div>
+      </div>
+
       <h2>Routes</h2>
       <div class="card">
         <label>Poids total : toi + vélo (kg)</label>
-        <input inputMode="decimal" value={String(s.massKg).replace('.', ',')} onChange={(e) => save({ massKg: num(e.currentTarget, 30, 200, s.massKg) })} />
+        <input inputMode="decimal" key={'f6-' + String(String(s.massKg).replace('.', ','))} defaultValue={String(s.massKg).replace('.', ',')} onChange={(e) => save({ massKg: num(e.currentTarget, 30, 200, s.massKg) })} />
         <div class="small muted" style="margin-top:6px">Sert à calculer ta vitesse sur une route : plus tu es lourd, plus les montées sont lentes.</div>
       </div>
 
@@ -77,14 +92,14 @@ export function SettingsScreen({ notice }: { notice?: string }) {
       <h2>Cardio</h2>
       <div class="card">
         <label>Fréquence cardiaque max (bpm)</label>
-        <input inputMode="numeric" value={s.hrMax} onChange={(e) => save({ hrMax: num(e.currentTarget, 120, 230, s.hrMax) })} />
+        <input inputMode="numeric" key={'f7-' + String(s.hrMax)} defaultValue={s.hrMax} onChange={(e) => save({ hrMax: num(e.currentTarget, 120, 230, s.hrMax) })} />
         <div class="small muted" style="margin-top:6px">Sert à calculer les zones (60 / 70 / 80 / 90 % de la FC max).</div>
       </div>
 
       <h2>Séances guidées</h2>
       <div class="card">
         <label>FTP : puissance au seuil (W)</label>
-        <input inputMode="numeric" value={s.ftp} onChange={(e) => save({ ftp: Math.round(num(e.currentTarget, 50, 600, s.ftp)) })} />
+        <input inputMode="numeric" key={'f8-' + String(s.ftp)} defaultValue={s.ftp} onChange={(e) => save({ ftp: Math.round(num(e.currentTarget, 50, 600, s.ftp)) })} />
         <div class="small muted" style="margin-top:6px">
           Les cibles des séances sont en % de cette valeur (puissance estimée).
           {ftpHint ? <> Suggestion : <b>{ftpHint} W</b> (95 % de ton record sur 20 min). {ftpHint !== s.ftp && <a href="#/parametres" onClick={(e) => { e.preventDefault(); save({ ftp: ftpHint }); }}>Utiliser</a>}</>
@@ -97,7 +112,7 @@ export function SettingsScreen({ notice }: { notice?: string }) {
         {connected ? (
           <>
             <div class="list-row" style="padding-top:0"><span class="avatar on"><Icon name="check" size={18} /></span><span class="list-title">Connecté{s.strava?.athleteName ? ` en tant que ${s.strava.athleteName}` : ''}</span></div>
-            <ConfirmButton class="block" confirmLabel="Confirmer la déconnexion" onConfirm={() => save({ strava: { clientId: s.strava!.clientId, clientSecret: s.strava!.clientSecret } })}>Déconnecter</ConfirmButton>
+            <ConfirmButton class="block" confirmLabel="Confirmer la déconnexion" onConfirm={() => save((c) => ({ strava: { clientId: c.strava?.clientId ?? '', clientSecret: c.strava?.clientSecret ?? '' } }))}>Déconnecter</ConfirmButton>
           </>
         ) : (
           <>
@@ -108,9 +123,9 @@ export function SettingsScreen({ notice }: { notice?: string }) {
               <li>Touche « Connecter à Strava » et autorise l'importation d'activités.</li>
             </ol>
             <label>Client ID</label>
-            <input inputMode="numeric" value={s.strava?.clientId ?? ''} onChange={(e) => save({ strava: { clientId: e.currentTarget.value.trim(), clientSecret: s.strava?.clientSecret ?? '' } })} />
+            <input inputMode="numeric" key={'f9-' + String(s.strava?.clientId ?? '')} defaultValue={s.strava?.clientId ?? ''} onChange={(e) => { const v = e.currentTarget.value.trim(); save((c) => ({ strava: { ...c.strava, clientId: v, clientSecret: c.strava?.clientSecret ?? '' } })); }} />
             <label>Client Secret</label>
-            <input type="password" value={s.strava?.clientSecret ?? ''} onChange={(e) => save({ strava: { clientId: s.strava?.clientId ?? '', clientSecret: e.currentTarget.value.trim() } })} />
+            <input type="password" key={'f10-' + String(s.strava?.clientSecret ?? '')} defaultValue={s.strava?.clientSecret ?? ''} onChange={(e) => { const v = e.currentTarget.value.trim(); save((c) => ({ strava: { ...c.strava, clientId: c.strava?.clientId ?? '', clientSecret: v } })); }} />
             <button class="primary block" disabled={!s.strava?.clientId || !s.strava?.clientSecret}
               onClick={() => { location.href = stravaAuthUrl(s.strava!.clientId, redirectUri()); }}>Connecter à Strava</button>
             <div class="small muted" style="margin-top:8px">Ces codes restent uniquement sur ton iPhone.</div>

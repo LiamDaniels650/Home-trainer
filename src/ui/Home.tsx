@@ -2,12 +2,17 @@ import { navigate } from '../app';
 import { weeklyTotals } from '../core/stats';
 import { isBluetoothAvailable, isSimulation } from '../io/ble';
 import * as db from '../io/db';
-import { fmtDay, fmtHM, fmtKm } from './format';
+import { fmtDay, fmtHM, fmtKm, fmtNum } from './format';
 import { Icon } from './Icon';
 import { shareFile } from '../io/files';
 import { ActivityCard, Stat } from './kit';
 import { useAsync } from './hooks';
-import { activeRide, finishDraft } from './ride';
+import { activeRide, finishDraft, setPendingWorkout } from './ride';
+import { suggestWorkout, type Suggestion } from '../core/coach';
+import { weekProgress, type WeekGoals } from '../core/goals';
+import { PRESETS } from '../core/workout';
+import { WorkoutProfile } from './WorkoutProfile';
+import type { Session } from '../core/types';
 import { ConfirmButton } from './ConfirmButton';
 import { useState } from 'preact/hooks';
 
@@ -88,6 +93,8 @@ export function Home() {
         </div>
       )}
 
+      {!riding && !draft && <TodayCard sessions={sessions} ftp={data.settings.ftp} />}
+
       <div class="card">
         <span class="card-title">Cette semaine</span>
         <div class="activity-stats">
@@ -96,11 +103,61 @@ export function Home() {
           <Stat label="Distance" value={fmtKm(week.distanceM, 1)} unit="km" />
         </div>
         <WeekBars sessions={sessions} />
+        <GoalBars sessions={sessions} goals={data.settings.goals} ftp={data.settings.ftp} />
       </div>
 
       {sessions.length > 0 && <h2>Activités récentes</h2>}
       {sessions.slice(0, 3).map((s) => <ActivityCard s={s} />)}
       {sessions.length > 3 && <a class="btn block" href="#/historique">Voir toutes les activités</a>}
+    </div>
+  );
+}
+
+const LEVEL_LABEL: Record<Suggestion['level'], string> = { repos: 'Repos', facile: 'Facile', modere: 'Modéré', dur: 'Intense', test: 'Test' };
+
+/** Séance du jour proposée d'après la fraîcheur et les dernières séances. */
+function TodayCard({ sessions, ftp }: { sessions: Session[]; ftp: number }) {
+  const s = suggestWorkout(sessions, ftp, new Date());
+  const w = s.workoutId ? PRESETS.find((p) => p.id === s.workoutId) : undefined;
+  return (
+    <div class="card today">
+      <div class="row"><span class="card-title" style="margin:0">Séance du jour</span><span class={'badge lvl-' + s.level}>{LEVEL_LABEL[s.level]}</span></div>
+      <div class="activity-title" style="margin:8px 0 4px">{s.title}</div>
+      <div class="small muted">{s.reason}</div>
+      {w && (
+        <>
+          <div style="margin-top:10px"><WorkoutProfile steps={w.steps} height={34} /></div>
+          <div class="grid2" style="margin-top:2px">
+            <a class="btn block" href={'#/seances/' + w.id}>Voir</a>
+            <button class="primary block" onClick={() => { setPendingWorkout(w); navigate('/connexion'); }}>Lancer</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Jauges des objectifs de la semaine. */
+function GoalBars({ sessions, goals, ftp }: { sessions: Session[]; goals?: WeekGoals; ftp: number }) {
+  if (!goals || !(goals.sessions || goals.hours || goals.load)) {
+    return <a class="small" style="display:block;margin-top:12px" href="#/parametres">Fixer des objectifs pour la semaine</a>;
+  }
+  const p = weekProgress(sessions, new Date(), ftp);
+  const rows: [string, number, number, string][] = [];
+  if (goals.sessions) rows.push(['Séances', p.count, goals.sessions, `${p.count} / ${goals.sessions}`]);
+  if (goals.hours) rows.push(['Heures', p.hours, goals.hours, `${fmtNum(p.hours)} / ${fmtNum(goals.hours)} h`]);
+  if (goals.load) rows.push(['Charge', p.load, goals.load, `${p.load} / ${goals.load}`]);
+  return (
+    <div style="margin-top:14px">
+      {rows.map(([label, v, goal, text]) => {
+        const done = v >= goal;
+        return (
+          <div class="goal">
+            <div class="row small"><span>{label}</span><span class="num" style={done ? 'color:var(--ok);font-weight:700' : ''}>{text}{done ? ', atteint' : ''}</span></div>
+            <div class="goal-track"><div class="goal-fill" style={`width:${Math.min(100, (100 * v) / goal)}%;${done ? 'background:var(--ok)' : ''}`} /></div>
+          </div>
+        );
+      })}
     </div>
   );
 }

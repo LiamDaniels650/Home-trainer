@@ -67,6 +67,8 @@ const st = (min: number, kind: StepKind, pct: number): WorkoutStep => ({ duratio
 export const PRESETS: Workout[] = [
   { id: 'preset-decouverte', builtin: true, name: 'Découverte 30 min', steps: [
     st(5, 'warmup', 50), ...expandRepeat(st(1, 'work', 100), st(2, 'rest', 55), 6), st(7, 'cooldown', 50)] },
+  { id: 'preset-recup', builtin: true, name: 'Récupération 30 min', steps: [
+    st(5, 'warmup', 45), st(20, 'work', 55), st(5, 'cooldown', 45)] },
   { id: 'preset-endurance', builtin: true, name: 'Endurance 45 min', steps: [
     st(10, 'warmup', 55), st(30, 'work', 65), st(5, 'cooldown', 50)] },
   { id: 'preset-tempo', builtin: true, name: 'Tempo 3 × 12 min', steps: [

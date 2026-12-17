@@ -6,6 +6,7 @@ import { equivalentMass } from '../core/rolldown';
 import { stepResults } from '../core/workout';
 import type { Draft, Route, Sample, Session, SessionRoute, Workout } from '../core/types';
 import type { LogEntry } from '../core/sensorlog';
+import type { WeekGoals } from '../core/goals';
 
 export interface StravaSettings {
   clientId: string;
@@ -33,6 +34,8 @@ export interface Settings {
   strava?: StravaSettings;
   /** date du dernier export de sauvegarde */
   lastBackupAt?: string;
+  /** objectifs de la semaine (0 ou absent = pas d'objectif) */
+  goals?: WeekGoals;
   lastSpeedDeviceId?: string;
   lastHrDeviceId?: string;
 }
@@ -293,4 +296,21 @@ export function backupDue(st: Settings, sessionCount: number, now = new Date()):
 export async function backupNow(share: (name: string, content: string, mime: string) => Promise<void>): Promise<void> {
   await share(`home-trainer-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`, await exportAll(), 'application/json');
   await saveSettings({ ...(await getSettings()), lastBackupAt: new Date().toISOString() });
+}
+
+let settingsQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Modifie les réglages à partir de leur valeur à jour. Les modifications passent l'une après l'autre :
+ * deux champs changés rapidement ne s'écrasent pas.
+ */
+export function updateSettings(change: (current: Settings) => Partial<Settings>): Promise<Settings> {
+  const run = settingsQueue.then(async () => {
+    const cur = await getSettings();
+    const next = { ...cur, ...change(cur) };
+    await saveSettings(next);
+    return next;
+  });
+  settingsQueue = run.catch(() => undefined);
+  return run;
 }
