@@ -1,5 +1,5 @@
 import { POWER_MODEL, bestAverage } from './power';
-import { DEFAULT_INERTIA_KG, dynamicPower } from './dynamics';
+import { DEFAULT_INERTIA_KG, dynamicPower, dynamicPowerAt } from './dynamics';
 import { normalizedPower } from './metrics';
 import type { LogEntry } from './sensorlog';
 import { BEST_KEYS, type Draft, type Route, type RouteState, type Sample, type Session, type Summary, type Workout } from './types';
@@ -35,6 +35,8 @@ export interface TickInput {
   sensorLost?: boolean;
   /** cadence (tr/min) si un capteur la fournit ; undefined sinon */
   cadence?: number | null;
+  /** vitesse (km/h) et accélération (m/s²) au même instant, mesurées par le capteur (puissance plus réactive) */
+  dynamics?: { speedKmh: number; accel: number } | null;
 }
 
 function newId(): string {
@@ -101,7 +103,9 @@ export class Recorder {
       distM: this.dist,
       speed: input.speed,
       hr: input.hr != null && input.hr > 0 ? input.hr : null,
-      power: dynamicPower(input.speed, this.recent.length >= 2 ? this.recent[0] : null, this.level, this.opts.calib, this.offsetN, this.inertiaKg, input.cadence),
+      power: input.dynamics
+        ? dynamicPowerAt(input.dynamics.speedKmh, input.dynamics.accel, this.level, this.opts.calib, this.offsetN, this.inertiaKg, input.cadence)
+        : dynamicPower(input.speed, this.recent.length >= 2 ? this.recent[0] : null, this.level, this.opts.calib, this.offsetN, this.inertiaKg, input.cadence),
       level: this.level,
     };
     this.recent = [...this.recent, input.speed].slice(-2);

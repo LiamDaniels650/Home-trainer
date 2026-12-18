@@ -80,3 +80,39 @@ describe('arrêt long', () => {
     expect(t.speedKmh(66050)).toBeCloseTo(30.312, 2);
   });
 });
+
+describe('messages perdus et vrais arrêts', () => {
+  test('deux messages perdus : la vitesse ne tombe pas à 0', () => {
+    const t = new WheelTracker(2105);
+    t.update(0, 0, 0);
+    t.update(4, 1024, 1000);
+    // messages de 2 et 3 s perdus ; le suivant arrive à 4,5 s
+    expect(t.speedKmh(3500)).toBeCloseTo(30.312, 2);
+    t.update(18, 1024 + 3584, 4500); // 14 tours en 3,5 s
+    expect(t.speedKmh(4500)).toBeCloseTo(30.312, 2);
+  });
+  test('capteur qui se tait : vitesse gardée quelques secondes, puis 0', () => {
+    const t = new WheelTracker(2105);
+    t.update(0, 0, 0);
+    t.update(4, 1024, 1000);
+    expect(t.speedKmh(5000)).toBeCloseTo(30.312, 2);
+    expect(t.speedKmh(7100)).toBe(0);
+  });
+  test('capteur qui continue de parler, roue arrêtée : 0 après 3 s', () => {
+    const t = new WheelTracker(2105);
+    t.update(0, 0, 0);
+    t.update(4, 1024, 1000);
+    t.update(4, 1024, 2000);
+    t.update(4, 1024, 3000);
+    t.update(4, 1024, 4100);
+    expect(t.speedKmh(4100)).toBe(0);
+  });
+  test('reprise après un arrêt de 20 s : vitesse calculée tout de suite', () => {
+    const t = new WheelTracker(2105);
+    t.update(0, 0, 0);
+    t.update(4, 1024, 1000);
+    t.update(5, 1024 + 20480, 21000); // 1 tour en 20 s
+    t.update(9, 1024 + 20480 + 1024, 22000);
+    expect(t.speedKmh(22000)).toBeCloseTo(30.312, 2);
+  });
+});

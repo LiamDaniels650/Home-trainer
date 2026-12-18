@@ -34,7 +34,7 @@ function run(opts: { pTrue: number; level: number; inertia: number; jitter: numb
   let k = 0;
   for (let s = 1; s <= dur; s++) {
     while (k < packets.length && packets[k].arrive <= s) { tracker.update(packets[k].revs, packets[k].time, packets[k].arrive * 1000); k++; }
-    rec.tick({ distM: tracker.distanceM(), speed: tracker.speedKmh(s * 1000), hr: null });
+    rec.tick({ distM: tracker.distanceM(), speed: tracker.speedKmh(s * 1000), hr: null, dynamics: tracker.dynamics(s * 1000) });
   }
   const p = rec.samples.slice(30).map((x) => x.power);
   const avg = p.reduce((a, b) => a + b, 0) / p.length;
@@ -56,5 +56,6 @@ for (const [label, o] of [
     expect(Math.abs(r.avg - truth) / truth).toBeLessThanOrEqual(0.01);
     expect(Math.abs(r.np! - truth) / truth).toBeLessThanOrEqual(0.01);
     expect(r.best5).toBeLessThanOrEqual(truth * 1.03);
+    expect(r.zeros).toBe(0); // un message perdu ne fait plus tomber la puissance à 0
   });
 }

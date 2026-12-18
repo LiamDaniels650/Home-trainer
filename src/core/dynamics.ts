@@ -24,6 +24,17 @@ export function dynamicPower(v: number, vPrev2: number | null, level: number, ca
   return Math.max(0, Math.round(p));
 }
 
+/**
+ * Variante en direct : vitesse et accélération mesurées au même instant à partir des messages du capteur
+ * (plus réactive, sans dépassement). Sans accélération connue : la courbe seule.
+ */
+export function dynamicPowerAt(v: number, accel: number | null, level: number, calib: number, offsetN: number, inertiaKg: number, cadence?: number | null): number {
+  if (cadence === 0 || !(v > 0)) return 0;
+  let p = calib * powerExact(v, level) + offsetN * (v / 3.6);
+  if (accel != null && Math.abs(accel) <= MAX_ACCEL) p += inertiaKg * (v / 3.6) * accel;
+  return Math.max(0, Math.round(p));
+}
+
 /** Même calcul sur une suite d'échantillons consécutifs (recalcul de l'historique). */
 export function dynamicPowerSeries(items: { speed: number; level: number; cad?: number | null }[], calib: number, offsetN: number, inertiaKg: number): number[] {
   return items.map((p, i) => dynamicPower(p.speed, i >= 2 ? items[i - 2].speed : null, p.level, calib, offsetN, inertiaKg, p.cad));

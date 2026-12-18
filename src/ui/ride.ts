@@ -99,7 +99,7 @@ export class RideController {
     const sensorLost = getSensors().state('speed') === 'reconnexion';
     // cadence connue seulement si le capteur envoie encore des données : une coupure ne doit pas annuler la puissance
     const cadence = this.crankAt && now - this.crankAt < CRANK_STALE_MS ? this.crank.rpm(now) : undefined;
-    const sample = this.recorder.tick({ distM: this.tracker.distanceM(), speed: this.tracker.speedKmh(now), hr, sensorLost, cadence });
+    const sample = this.recorder.tick({ distM: this.tracker.distanceM(), speed: this.tracker.speedKmh(now), hr, sensorLost, cadence, dynamics: this.tracker.dynamics(now) });
     if (sample) {
       this.last = sample;
       this.cue();
