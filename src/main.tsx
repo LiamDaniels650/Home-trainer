@@ -6,6 +6,10 @@ import './ui/styles.css';
 import { getSensors } from './io/ble';
 import { getSettings } from './io/db';
 import { startDiag } from './io/diag';
+import { registerOffline } from './io/offline';
+
+// mode hors ligne : l'app reste disponible sans réseau après un premier chargement
+registerOffline();
 
 // diagnostic Bluetooth : mémorise ce que les capteurs envoient depuis l'ouverture de l'app
 getSettings().then((s) => startDiag(getSensors(), s.circumferenceMm)).catch(() => startDiag(getSensors(), 2105));

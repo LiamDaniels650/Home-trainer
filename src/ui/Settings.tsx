@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import * as db from '../io/db';
 import { shareFile } from '../io/files';
 import { isStravaConnected, stravaAuthUrl } from '../io/strava';
@@ -7,9 +7,29 @@ import { useAsync } from './hooks';
 import { calibrationStatus } from './Rolldown';
 import { Back } from './kit';
 import { Icon } from './Icon';
+import { offlineStatus, onOfflineStatus } from '../io/offline';
 import { personalRecords } from '../core/stats';
 import { suggestFtp } from '../core/workout';
 import { ConfirmButton } from './ConfirmButton';
+
+function OfflineLine() {
+  const [, force] = useState(0);
+  useEffect(() => onOfflineStatus(() => force((n) => n + 1)), []);
+  const { status, detail } = offlineStatus();
+  const text: Record<string, string> = {
+    actif: "Disponible : l'app s'ouvre même sans internet. Elle se met à jour toute seule quand le réseau est là.",
+    installation: 'Mise en place du mode hors ligne…',
+    'non-pris-en-charge': "Non pris en charge par ce navigateur : l'app a besoin d'internet pour s'ouvrir.",
+    erreur: `Le mode hors ligne n'a pas pu s'activer${detail ? ` (${detail})` : ''}. L'app a besoin d'internet pour s'ouvrir.`,
+    developpement: 'Inactif en mode développement.',
+  };
+  return (
+    <div class="list-row" style="padding:0">
+      <span class={'avatar' + (status === 'actif' ? ' on' : '')}><Icon name={status === 'actif' ? 'check' : 'info-circle'} size={18} /></span>
+      <div class="small" style="flex:1">{text[status]}</div>
+    </div>
+  );
+}
 
 export function redirectUri(): string {
   return location.origin + location.pathname;
@@ -132,6 +152,9 @@ export function SettingsScreen({ notice }: { notice?: string }) {
           </>
         )}
       </div>
+
+      <h2>Hors ligne</h2>
+      <div class="card"><OfflineLine /></div>
 
       <h2>Sauvegarde</h2>
       <div class="card">
