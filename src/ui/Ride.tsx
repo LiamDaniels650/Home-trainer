@@ -12,8 +12,7 @@ import { WorkoutProfile } from './WorkoutProfile';
 import type { RideView } from './ride';
 import { unlockAudio } from '../io/audio';
 import { getSensors } from '../io/ble';
-import { ADVICE_LOOKAHEAD_M, adviseLevel, gradeAt, positionAt, remainingGain } from '../core/gpx';
-import { useRef } from 'preact/hooks';
+import { gradeAt, positionAt, remainingGain } from '../core/gpx';
 import type { Route, RouteState } from '../core/types';
 import { RouteProfile, RouteTrace } from './RouteViews';
 
@@ -24,18 +23,12 @@ function gradeColor(g: number): string {
   return 'var(--z5)';
 }
 
-function RoutePanel({ route, rs, level, baseLevel, onSetLevel }:
-  { route: Route; rs: RouteState; level: number; baseLevel: number; onSetLevel: (n: number) => void }) {
-  const lastAdvice = useRef<number | null>(null);
-  const changedAt = useRef(0);
+function RoutePanel({ route, rs, level, advice, onSetLevel }:
+  { route: Route; rs: RouteState; level: number; advice: number; onSetLevel: (n: number) => void }) {
   if (rs.done) {
     return <div class="card wk"><b>{route.name} : route terminée</b><div class="small muted">{fmtKm(route.distanceM)} km bouclés. L'enregistrement continue en roue libre. Touche « Terminer » quand tu veux.</div></div>;
   }
   const grade = gradeAt(route, rs.distM);
-  // conseil calculé sur les 300 m à venir, et stabilisé (voir adviseLevel)
-  const now = Date.now();
-  const advice = adviseLevel(gradeAt(route, rs.distM, ADVICE_LOOKAHEAD_M), baseLevel, lastAdvice.current, (now - changedAt.current) / 1000);
-  if (advice !== lastAdvice.current) { lastAdvice.current = advice; changedAt.current = now; }
   const here = positionAt(route, rs.distM);
   return (
     <div class="card wk">
@@ -121,7 +114,7 @@ export function Ride() {
         <div class="banner small">Reconnexion {v.speedState === 'reconnexion' ? 'du capteur de vitesse' : 'de la ceinture'} en cours. L'enregistrement continue.</div>
       )}
       {ride.recorder.route && ride.recorder.routeState && settings && (
-        <RoutePanel route={ride.recorder.route} rs={ride.recorder.routeState} level={v.level} baseLevel={settings.defaultLevel}
+        <RoutePanel route={ride.recorder.route} rs={ride.recorder.routeState} level={v.level} advice={v.routeAdvice ?? v.level}
           onSetLevel={(n) => { unlockAudio(); ride.setLevel(n); }} />
       )}
       {ride.recorder.workout && <WorkoutPanel v={v} steps={ride.recorder.workout.steps} name={ride.recorder.workout.name} />}

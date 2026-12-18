@@ -36,6 +36,10 @@ export interface Settings {
   lastBackupAt?: string;
   /** objectifs de la semaine (0 ou absent = pas d'objectif) */
   goals?: WeekGoals;
+  /** annonces vocales (absent = activées) */
+  voiceOn?: boolean;
+  /** point régulier vocal toutes les N minutes (0 = jamais, absent = 10) */
+  voiceEveryMin?: number;
   lastSpeedDeviceId?: string;
   lastHrDeviceId?: string;
 }

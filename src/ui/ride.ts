@@ -3,6 +3,10 @@ import { HrWatch, type LogEntry } from '../core/sensorlog';
 import { Recorder } from '../core/recorder';
 import type { Draft, Route, Sample, Session, Workout } from '../core/types';
 import { stepAt, type StepPosition } from '../core/workout';
+import { Announcer } from '../core/announce';
+import { ADVICE_LOOKAHEAD_M, adviseLevel, gradeAt } from '../core/gpx';
+import { speedForPower } from '../core/power';
+import { speak, stopSpeech } from '../io/speech';
 import { beep } from '../io/audio';
 import { getSensors, type SensorKind, type SensorState } from '../io/ble';
 import * as db from '../io/db';
@@ -31,6 +35,8 @@ export interface RideView {
   offsetN: number;
   /** cadence (tr/min) si un capteur la fournit */
   cadence: number | null;
+  /** niveau de manette conseillé sur une route (null hors route) */
+  routeAdvice: number | null;
   /** la ceinture signale que les électrodes ne touchent plus la peau */
   hrContactLost: boolean;
 }
@@ -50,6 +56,14 @@ export class RideController {
   private readonly startedMs: number;
   /** dernière donnée de pédalier reçue (0 = jamais) : sans données récentes, la cadence est inconnue */
   private crankAt = 0;
+  /** annonces vocales (null si désactivées) */
+  private announcer: Announcer | null = null;
+  private powerSum = 0;
+  private powerN = 0;
+  /** conseil de manette sur une route, stabilisé (voir adviseLevel) ; partagé par l'écran et la voix */
+  private advice: number | null = null;
+  private adviceAt = 0;
+  private baseLevel = 2;
 
   constructor(readonly recorder: Recorder, circumferenceMm: number, private calib = 1) {
     this.tracker = new WheelTracker(circumferenceMm);
@@ -93,6 +107,40 @@ export class RideController {
     this.recorder.addLog({ at: Math.max(0, Math.round((Date.now() - this.startedMs) / 1000)), kind, type, ...(detail ? { detail } : {}) });
   }
 
+  /** Active les annonces vocales ; `baseLevel` = niveau de manette sur le plat (routes). */
+  setVoice(on: boolean, everyMin: number, baseLevel: number): void {
+    this.baseLevel = baseLevel;
+    this.announcer = on ? new Announcer({ intervalMin: everyMin }) : null;
+    this.updateAdvice(Date.now());
+    this.announce();
+  }
+
+  /** Conseil de manette sur une route : pente des 300 m à venir, conseil stabilisé. */
+  private updateAdvice(now: number) {
+    const route = this.recorder.route, rs = this.recorder.routeState;
+    if (!route || !rs || rs.done) return;
+    const a = adviseLevel(gradeAt(route, rs.distM, ADVICE_LOOKAHEAD_M), this.baseLevel, this.advice, (now - this.adviceAt) / 1000);
+    if (a !== this.advice) { this.advice = a; this.adviceAt = now; }
+  }
+
+  private announce() {
+    if (!this.announcer) return;
+    const r = this.recorder, rs = r.routeState;
+    const phrases = this.announcer.tick({
+      elapsedS: r.elapsedS,
+      steps: r.workout?.steps ?? null,
+      ftp: r.ftp,
+      speedForTarget: (w) => speedForPower(w, r.currentLevel, this.calib, r.offsetN),
+      routeAdvice: r.route && rs ? { level: this.advice ?? r.currentLevel, grade: gradeAt(r.route, rs.distM, ADVICE_LOOKAHEAD_M), done: rs.done } : null,
+      distM: r.distanceM,
+      avgPower: this.powerN ? Math.round(this.powerSum / this.powerN) : 0,
+      hr: this.last?.hr ?? null,
+      hrContactLost: this.hrContactLost,
+      speedLost: getSensors().state('speed') === 'reconnexion',
+    });
+    for (const p of phrases) speak(p);
+  }
+
   private tick() {
     const now = Date.now();
     const hr = this.hr != null && now - this.hrAt < HR_STALE_MS ? this.hr : null;
@@ -102,11 +150,15 @@ export class RideController {
     const sample = this.recorder.tick({ distM: this.tracker.distanceM(), speed: this.tracker.speedKmh(now), hr, sensorLost, cadence, dynamics: this.tracker.dynamics(now) });
     if (sample) {
       this.last = sample;
+      this.powerSum += sample.power;
+      this.powerN++;
       this.cue();
       if (sample.t % DRAFT_EVERY_S === 0) void db.saveDraft(this.recorder.toDraft());
     } else {
       this.last = this.last && { ...this.last, speed: this.tracker.speedKmh(now), hr, power: 0 };
     }
+    this.updateAdvice(now);
+    this.announce();
     this.emit();
   }
 
@@ -141,6 +193,7 @@ export class RideController {
       calib: this.calib,
       offsetN: this.recorder.offsetN,
       cadence: this.last?.cad ?? null,
+      routeAdvice: this.advice,
       hrContactLost: this.hrContactLost && now - this.hrAt < HR_STALE_MS,
     };
   }
@@ -156,6 +209,7 @@ export class RideController {
   private emit() { this.listeners.forEach((cb) => cb()); }
 
   stop() {
+    stopSpeech();
     clearInterval(this.timer);
     this.offs.forEach((off) => off());
     this.listeners.clear();
@@ -188,6 +242,7 @@ export async function startRide(draft: Draft | null, level?: number): Promise<Ri
     : new Recorder({ startedAt: new Date(), level: level ?? st.defaultLevel, calib: st.calib, hrMax: st.hrMax, autoPause: st.autoPause, workout, ftp: st.ftp, route, massKg: st.massKg, offsetN: st.offsetN, inertiaKg: db.inertiaFromSettings(st) });
   if (draft && level != null) rec.setLevel(level);
   active = new RideController(rec, st.circumferenceMm, draft?.calib ?? st.calib);
+  active.setVoice(st.voiceOn ?? true, st.voiceEveryMin ?? 10, st.defaultLevel);
   await db.saveDraft(rec.toDraft());
   return active;
 }

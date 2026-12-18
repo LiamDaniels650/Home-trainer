@@ -8,6 +8,8 @@ import { calibrationStatus } from './Rolldown';
 import { Back } from './kit';
 import { Icon } from './Icon';
 import { offlineStatus, onOfflineStatus } from '../io/offline';
+import { isSpeechAvailable, speak, unlockSpeech } from '../io/speech';
+import { stepPhrase } from '../core/announce';
 import { personalRecords } from '../core/stats';
 import { suggestFtp } from '../core/workout';
 import { ConfirmButton } from './ConfirmButton';
@@ -82,6 +84,23 @@ export function SettingsScreen({ notice }: { notice?: string }) {
           <input type="checkbox" style="width:22px;height:22px" checked={s.autoPause} onChange={(e) => save({ autoPause: e.currentTarget.checked })} />
           Pause automatique quand la roue s'arrête
         </label>
+      </div>
+
+      <h2>Annonces vocales</h2>
+      <div class="card">
+        {!isSpeechAvailable() && <div class="small" style="color:var(--warn)">La voix n'est pas disponible dans ce navigateur.</div>}
+        <label class="check-row" style="margin-top:0">
+          <input type="checkbox" checked={s.voiceOn ?? true} onChange={(e) => { const v = e.currentTarget.checked; save({ voiceOn: v }); }} />
+          Annoncer les étapes, les conseils de manette et les incidents
+        </label>
+        <label>Point régulier (temps, distance, puissance, cardio)</label>
+        <select value={String(s.voiceEveryMin ?? 10)} onChange={(e) => { const v = Number(e.currentTarget.value); save({ voiceEveryMin: v }); }}>
+          {[0, 5, 10, 15, 20, 30].map((m) => <option value={String(m)}>{m ? `Toutes les ${m} minutes` : 'Jamais'}</option>)}
+        </select>
+        <button class="block" onClick={() => { unlockSpeech(); speak(stepPhrase({ durationS: 180, kind: 'work', pct: 100 }, s.ftp, 0) + ' Pente de 6 pour cent. Passe au niveau 5.'); }}>
+          <Icon name="player-play" size={18} /> Tester la voix
+        </button>
+        <div class="small muted" style="margin-top:8px">Monte le son de l'iPhone et vérifie que le mode silencieux est désactivé.</div>
       </div>
 
       <h2>Objectifs de la semaine</h2>

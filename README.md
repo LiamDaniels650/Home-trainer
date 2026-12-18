@@ -78,6 +78,22 @@ L'app est un site statique hébergé gratuitement sur GitHub Pages. Seul le code
 
 Si l'envoi échoue, utilise **Exporter .tcx** puis importe le fichier sur strava.com (menu « + » → Importer une activité).
 
+## Annonces vocales
+
+L'app parle pendant la séance (Réglages → Annonces vocales) :
+- **séance guidée** : chaque nouvelle étape (« Effort, 3 minutes, 240 watts. Vise 36,8 kilomètres-heure. »),
+  « Dans 10 secondes : récupération », et la fin de la séance ;
+- **route** : chaque nouveau conseil de manette (« Pente de 6 pour cent. Passe au niveau 5. ») ;
+- **point régulier** toutes les 10 minutes par défaut : temps, distance, puissance moyenne, cardio ;
+- **incidents** : contact de la ceinture perdu, capteur de vitesse déconnecté ou reconnecté.
+
+Monte le son de l'iPhone et coupe le mode silencieux. Le bouton « Tester la voix » des Réglages permet de vérifier.
+
+## Hors ligne
+
+Après un premier chargement, l'app s'ouvre même sans internet, et se met à jour toute seule quand le réseau
+revient. Les Réglages indiquent si le mode hors ligne est actif dans ton navigateur.
+
 ## Un capteur ne répond pas ?
 
 Écran **Rouler → Diagnostic Bluetooth** : pour chaque capteur, l'état, le nombre de messages reçus, leur cadence,

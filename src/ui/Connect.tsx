@@ -6,6 +6,7 @@ import { keepAwake } from '../io/wakelock';
 import { useAsync } from './hooks';
 import { activeRide, pendingRoute, pendingWorkout, setPendingRoute, setPendingWorkout, startRide } from './ride';
 import { unlockAudio } from '../io/audio';
+import { unlockSpeech } from '../io/speech';
 import { calibrationStatus } from './Rolldown';
 import { Icon } from './Icon';
 
@@ -104,6 +105,7 @@ export function Connect() {
           </div>
           <button class="primary block big-cta" onClick={async () => {
             unlockAudio();
+            unlockSpeech();
             await keepAwake();
             await startRide(resuming ? draft! : null, confirm);
             navigate('/seance');
