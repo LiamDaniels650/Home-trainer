@@ -78,6 +78,12 @@ L'app est un site statique hébergé gratuitement sur GitHub Pages. Seul le code
 
 Si l'envoi échoue, utilise **Exporter .tcx** puis importe le fichier sur strava.com (menu « + » → Importer une activité).
 
+## Un capteur ne répond pas ?
+
+Écran **Rouler → Diagnostic Bluetooth** : pour chaque capteur, l'état, le nombre de messages reçus, leur cadence,
+le contenu décodé (tours de roue, vitesse, fréquence cardiaque, contact de peau), les octets bruts, la dernière
+erreur et un conseil (« aucun message : capteur endormi, pile faible ou utilisé par un autre appareil »…).
+
 ## Limites connues
 
 - Si la ceinture cardio cesse d'envoyer des données pendant 8 s, l'app relance la connexion toute seule.

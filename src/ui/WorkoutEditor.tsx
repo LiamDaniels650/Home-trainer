@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { navigate } from '../app';
 import type { StepKind, Workout, WorkoutStep } from '../core/types';
 import { KIND_LABELS, expandRepeat, totalDuration } from '../core/workout';
@@ -16,6 +16,17 @@ const DEFAULT_STEPS: WorkoutStep[] = [
   { durationS: 300, kind: 'cooldown', pct: 50 },
 ];
 
+// Brouillon de l'éditeur (stockage du navigateur : simple confort, l'app fonctionne sans)
+function readDraft(key: string): Workout | null {
+  try {
+    const raw = localStorage.getItem(key);
+    const w = raw ? (JSON.parse(raw) as Workout) : null;
+    return w && typeof w.id === 'string' && Array.isArray(w.steps) && w.steps.length ? w : null;
+  } catch { return null; }
+}
+function writeDraft(key: string, w: Workout) { try { localStorage.setItem(key, JSON.stringify(w)); } catch { /* stockage indisponible */ } }
+function clearDraft(key: string) { try { localStorage.removeItem(key); } catch { /* stockage indisponible */ } }
+
 /** Saisie « mm:ss » ou minutes. */
 function parseDuration(v: string): number | null {
   const m = /^(\d{1,3})(?::(\d{1,2}))?$/.exec(v.trim());
@@ -29,20 +40,35 @@ export function WorkoutEditor({ editId, fromId }: { editId?: string; fromId?: st
   const [repeat, setRepeat] = useState({ n: 4, work: '4:00', workPct: 105, rest: '3:00', restPct: 55 });
   const [err, setErr] = useState('');
   const [missing, setMissing] = useState(false);
+  const [restored, setRestored] = useState(false);
+  /** version de départ (enregistrée ou nouvelle), pour savoir s'il y a des modifications et pouvoir les annuler */
+  const original = useRef<Workout | null>(null);
+  const draftKey = editId ? `editeur:${editId}` : `editeur:nouvelle:${fromId ?? ''}`;
 
   useEffect(() => {
     (async () => {
+      let start: Workout | null = null;
       if (editId) {
         const found = await findWorkout(editId);
-        if (found && !found.builtin) setW(found); else setMissing(true);
+        if (found && !found.builtin) start = found; else { setMissing(true); return; }
       } else if (fromId) {
         const src = await findWorkout(fromId);
-        setW({ id: newId(), name: src ? `${src.name} (copie)` : 'Nouvelle séance', steps: src ? src.steps.map((s) => ({ ...s })) : DEFAULT_STEPS });
+        start = { id: newId(), name: src ? `${src.name} (copie)` : 'Nouvelle séance', steps: src ? src.steps.map((s) => ({ ...s })) : DEFAULT_STEPS };
       } else {
-        setW({ id: newId(), name: 'Nouvelle séance', steps: DEFAULT_STEPS.map((s) => ({ ...s })) });
+        start = { id: newId(), name: 'Nouvelle séance', steps: DEFAULT_STEPS.map((s) => ({ ...s })) };
       }
+      original.current = start;
+      const draft = readDraft(draftKey);
+      if (draft) { setW(draft); setRestored(true); } else setW(start);
     })();
   }, [editId, fromId]);
+
+  // modifications non enregistrées gardées en brouillon : quitter l'écran ne les perd plus
+  useEffect(() => {
+    if (!w || !original.current) return;
+    if (JSON.stringify(w) === JSON.stringify(original.current)) clearDraft(draftKey);
+    else writeDraft(draftKey, w);
+  }, [w]);
 
   if (missing) return <div><Back href="#/seances" label="Séances" /><h1>Séance introuvable</h1></div>;
   if (!w) return <div><p class="muted">Chargement…</p></div>;
@@ -60,6 +86,13 @@ export function WorkoutEditor({ editId, fromId }: { editId?: string; fromId?: st
     <div>
       <Back href="#/seances" label="Séances" />
       <h1>{editId ? 'Modifier la séance' : 'Nouvelle séance'}</h1>
+      {restored && (
+        <div class="banner">
+          <b>Modifications reprises</b>
+          Tes changements non enregistrés ont été gardés.
+          <button class="block" onClick={() => { clearDraft(draftKey); setW(original.current); setRestored(false); }}>Annuler ces modifications</button>
+        </div>
+      )}
       <label>Nom</label>
       <input value={w.name} onInput={(e) => setW({ ...w, name: e.currentTarget.value })} />
 
@@ -128,6 +161,8 @@ export function WorkoutEditor({ editId, fromId }: { editId?: string; fromId?: st
       <button class="primary block" onClick={async () => {
         if (!w.name.trim()) { setErr('Donne un nom à la séance.'); return; }
         await db.saveWorkout({ id: w.id, name: w.name.trim(), steps: w.steps });
+        clearDraft(draftKey);
+        original.current = w;
         navigate('/seances/' + encodeURIComponent(w.id));
       }}>Enregistrer</button>
     </div>

@@ -188,6 +188,7 @@ describe('journal de la liaison', () => {
 
   test("silence détecté par l'app, échecs de reconnexion avec le message", async () => {
     await link.start();
+    dev.send();
     dev.mode = 'fail';
     await vi.advanceTimersByTimeAsync(9000); // > 8 s sans données
     await vi.advanceTimersByTimeAsync(2000);
@@ -201,4 +202,15 @@ describe('journal de la liaison', () => {
     link.stop();
     expect(log.at(-1)![0]).toBe('arret');
   });
+});
+
+test("ceinture connectée mais pas encore portée (aucun message) : pas de relance en boucle", async () => {
+  await link.start();
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(states.at(-1)).toBe('connecte');
+  expect(link.dropouts).toBe(0);
+  // dès qu'elle envoie des données, la surveillance démarre
+  dev.send();
+  await vi.advanceTimersByTimeAsync(9000);
+  expect(states.at(-1)).toBe('reconnexion');
 });

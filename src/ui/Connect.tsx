@@ -11,7 +11,7 @@ import { Icon } from './Icon';
 
 const LABELS: Record<string, string> = { deconnecte: 'Non connecté', connexion: 'Connexion…', connecte: 'Connecté', reconnexion: 'Reconnexion…' };
 
-function SensorRow({ kind, title, icon, hint }: { kind: SensorKind; title: string; icon: string; hint: string }) {
+export function SensorRow({ kind, title, icon, hint }: { kind: SensorKind; title: string; icon: string; hint: string }) {
   const s = getSensors();
   const state = s.state(kind);
   const [err, setErr] = useState('');
@@ -82,6 +82,7 @@ export function Connect() {
         <SensorRow kind="speed" title="Capteur de vitesse" icon="gauge" hint="Fais tourner la roue arrière pour le réveiller." />
         <SensorRow kind="hr" title="Ceinture cardio" icon="heart" hint="Facultative. Humidifie les électrodes." />
         <SensorRow kind="cadence" title="Capteur de cadence" icon="refresh" hint="Facultatif. Inutile si ton capteur de vitesse mesure aussi la cadence." />
+        <a class="small" style="display:block;margin-top:10px" href="#/diagnostic">Un capteur ne répond pas ? Diagnostic Bluetooth</a>
       </div>
 
       {settings && (

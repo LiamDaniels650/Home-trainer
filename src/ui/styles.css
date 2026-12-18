@@ -274,3 +274,6 @@ ol.steps li::marker { color: var(--accent); font-weight: 700; }
 .badge.lvl-modere { background: #fff4e6; color: var(--warn); }
 .badge.lvl-dur, .badge.lvl-test { background: var(--accent-soft); color: var(--accent); }
 @media (prefers-color-scheme: dark) { .badge.lvl-repos, .badge.lvl-facile { background: #1b2b3a; } .badge.lvl-modere { background: #3a2c12; } }
+.diag-hint { margin: 8px 0 4px; padding: 10px 12px; border-radius: 8px; font-size: 14px; background: var(--accent-soft); border-left: 3px solid var(--warn); }
+.diag-hint.ok { background: var(--surface-2); border-left-color: var(--ok); }
+details summary { cursor: pointer; padding: 6px 0; }

@@ -41,6 +41,8 @@ export class SensorLink {
   private watchdog: ReturnType<typeof setInterval> | undefined;
   /** début de la coupure en cours (pour le journal) */
   private lostAt = 0;
+  /** au moins un message reçu depuis la dernière connexion : la surveillance du silence ne démarre qu'après */
+  private gotData = false;
 
   constructor(private dev: LinkDevice, private opts: LinkOptions, private ev: LinkEvents) {
     dev.onDisconnected(() => this.lost('appareil'));
@@ -90,6 +92,7 @@ export class SensorLink {
       this.dev.open((dv) => {
         if (gen !== this.generation) return; // ancienne connexion
         this.lastDataAt = Date.now();
+        this.gotData = true;
         this.ev.onData(dv);
       }).then(
         () => { clearTimeout(timer); resolve(); },
@@ -100,6 +103,7 @@ export class SensorLink {
 
   private connected() {
     this.attempt = 0;
+    this.gotData = false;
     this.lastDataAt = Date.now();
     this.set('connecte');
     clearInterval(this.watchdog);
@@ -109,7 +113,8 @@ export class SensorLink {
       const asleep = now - lastTick > 3000; // l'app était en arrière-plan : minuteries suspendues
       lastTick = now;
       if (asleep) { this.lastDataAt = now; return; }
-      if (this.state === 'connecte' && now - this.lastDataAt > this.opts.watchdogMs) {
+      // une ceinture pas encore portée n'envoie rien : on ne la relance pas avant son premier message
+      if (this.state === 'connecte' && this.gotData && now - this.lastDataAt > this.opts.watchdogMs) {
         const silenceS = Math.round((now - this.lastDataAt) / 1000);
         // cause notée avant de couper : l'événement de coupure qui suit ne doit pas être attribué à la ceinture
         this.lost('silence', silenceS);

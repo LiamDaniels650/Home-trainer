@@ -31,13 +31,16 @@ function newId(): string {
 }
 
 /** Lit un fichier GPX (trace ou itinéraire). Lève une erreur en français si le fichier est inutilisable. */
-export function parseGpx(xml: string, fallbackName = 'Route'): Route {
+export function parseGpx(xml: string, fallbackName = 'Route'): Route & { warning?: string } {
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length || doc.documentElement?.localName !== 'gpx') {
     throw new Error("Ce fichier n'est pas un fichier GPX valide.");
   }
-  let nodes = [...doc.getElementsByTagNameNS('*', 'trkpt')];
+  // une seule trace (tous ses segments) : relier deux traces distinctes tracerait une fausse ligne droite
+  const tracks = [...doc.getElementsByTagNameNS('*', 'trk')].filter((t) => t.getElementsByTagNameNS('*', 'trkpt').length);
+  let nodes = tracks.length ? [...tracks[0].getElementsByTagNameNS('*', 'trkpt')] : [];
   if (!nodes.length) nodes = [...doc.getElementsByTagNameNS('*', 'rtept')];
+  const warning = tracks.length > 1 ? `Le fichier contient ${tracks.length} traces : seule la première a été importée.` : undefined;
 
   const raw: { lat: number; lon: number; ele: number | null }[] = [];
   const num = (v: string | null | undefined) => (v == null || v.trim() === '' ? NaN : Number(v));
@@ -88,7 +91,9 @@ export function parseGpx(xml: string, fallbackName = 'Route'): Route {
   const childName = (el: Element | undefined) => [...(el?.children ?? [])].find((c) => c.localName === 'name')?.textContent?.trim();
   const first = (tag: string) => doc.getElementsByTagNameNS('*', tag)[0];
   const name = childName(first('metadata')) || childName(first('trk')) || childName(first('rte')) || fallbackName;
-  return { id: newId(), name, points, distanceM: points[points.length - 1].d, gainM, hasElevation };
+  const route: Route & { warning?: string } = { id: newId(), name, points, distanceM: points[points.length - 1].d, gainM, hasElevation };
+  if (warning) route.warning = warning;
+  return route;
 }
 
 /** Altitudes lissées par moyenne glissante sur ±half mètres. */

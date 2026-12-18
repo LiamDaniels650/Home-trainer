@@ -26,6 +26,8 @@ export interface Sensors {
   dropouts(kind: SensorKind): number;
   onCsc(cb: (r: WheelData) => void): () => void;
   onHr(cb: (bpm: number, contact: SkinContact) => void): () => void;
+  /** messages bruts reçus (diagnostic) */
+  onRaw(cb: (kind: SensorKind, bytes: Uint8Array) => void): () => void;
   /** journal de la liaison : connecte, coupure, echec, reconnecte, arret */
   onLog(cb: (kind: SensorKind, type: LogEntry['type'], detail?: LogEntry['detail']) => void): () => void;
   onState(cb: (kind: SensorKind, state: SensorState) => void): () => void;
@@ -62,6 +64,8 @@ abstract class BaseSensors implements Sensors {
   protected hr = new Emitter<[number, SkinContact]>();
   protected st = new Emitter<[SensorKind, SensorState]>();
   protected logs = new Emitter<[SensorKind, LogEntry['type'], LogEntry['detail'] | undefined]>();
+  protected raws = new Emitter<[SensorKind, Uint8Array]>();
+  onRaw(cb: (k: SensorKind, b: Uint8Array) => void) { return this.raws.on(cb); }
   onLog(cb: (k: SensorKind, t: LogEntry['type'], d?: LogEntry['detail']) => void) { return this.logs.on(cb); }
   abstract connect(kind: SensorKind): Promise<void>;
   abstract disconnect(kind: SensorKind): void;
@@ -120,6 +124,7 @@ class WebBluetoothSensors extends BaseSensors {
     this.names[kind] = device.name;
     const link = new SensorLink(new WebDevice(device, kind), LINK_OPTS[kind], {
       onData: (dv) => {
+        this.raws.emit(kind, new Uint8Array(dv.buffer.slice(dv.byteOffset, dv.byteOffset + dv.byteLength)));
         if (kind === 'hr') { const h = parseHrFull(dv); this.hr.emit(h.bpm, h.contact); }
         else {
           const r = parseCsc(dv);
@@ -131,7 +136,13 @@ class WebBluetoothSensors extends BaseSensors {
       onEvent: (type, detail) => { if (this.links[kind] === link) this.logs.emit(kind, type, detail as LogEntry['detail']); },
     });
     this.links[kind] = link;
-    await link.start();
+    try {
+      await link.start();
+    } catch (e) {
+      const message = (e as Error)?.message || String(e);
+      this.logs.emit(kind, 'echec', { message });
+      throw e;
+    }
   }
 
   disconnect(kind: SensorKind): void {
@@ -210,6 +221,9 @@ class SimulatedSensors extends BaseSensors {
       data.crankTime = Math.round(this.crankLast * 1024) % 65536;
     }
     this.csc.emit(data);
+    const raw = [data.crankRevs != null ? 0x03 : 0x01, data.wheelRevs! & 0xff, (data.wheelRevs! >> 8) & 0xff, (data.wheelRevs! >> 16) & 0xff, (data.wheelRevs! >>> 24) & 0xff, data.wheelTime! & 0xff, data.wheelTime! >> 8];
+    if (data.crankRevs != null) raw.push(data.crankRevs & 0xff, data.crankRevs >> 8, data.crankTime! & 0xff, data.crankTime! >> 8);
+    this.raws.emit('speed', new Uint8Array(raw));
   }
 
   async connect(kind: SensorKind): Promise<void> {
@@ -227,8 +241,10 @@ class SimulatedSensors extends BaseSensors {
       this.timers.hr = setInterval(() => {
         const now = Date.now();
         if (now < this.hrMuteUntil || this.states.hr !== 'connecte') return;
-        if (now < this.noContactUntil) { this.hr.emit(0, 'perdu'); return; }
-        this.hr.emit(Math.round(140 + 10 * Math.sin((now - start) / 30000) + (Math.random() - 0.5) * 3), 'ok');
+        if (now < this.noContactUntil) { this.hr.emit(0, 'perdu'); this.raws.emit('hr', new Uint8Array([0x04, 0])); return; }
+        const bpm = Math.round(140 + 10 * Math.sin((now - start) / 30000) + (Math.random() - 0.5) * 3);
+        this.hr.emit(bpm, 'ok');
+        this.raws.emit('hr', new Uint8Array([0x06, bpm]));
       }, 1000);
     }
   }

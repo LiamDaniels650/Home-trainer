@@ -170,3 +170,21 @@ describe('dénivelé d\'un fichier propre', () => {
     expect(r.gainM).toBeLessThanOrEqual(truth + 0.5);
   });
 });
+
+describe('plusieurs traces dans un fichier', () => {
+  const two = `<gpx><trk><name>Aller</name><trkseg><trkpt lat="45" lon="6"><ele>100</ele></trkpt><trkpt lat="45.01" lon="6"><ele>100</ele></trkpt></trkseg></trk>
+    <trk><name>Retour</name><trkseg><trkpt lat="46" lon="7"><ele>100</ele></trkpt><trkpt lat="46.01" lon="7"><ele>100</ele></trkpt></trkseg></trk></gpx>`;
+  test('seule la première trace est importée, sans ligne droite vers la suivante', () => {
+    const r = parseGpx(two);
+    expect(r.name).toBe('Aller');
+    expect(r.distanceM).toBeCloseTo(1112, -1);
+    expect(r.warning).toMatch(/2 traces/);
+  });
+  test('plusieurs segments d\'une même trace : gardés ensemble', () => {
+    const segs = `<gpx><trk><name>T</name><trkseg><trkpt lat="45" lon="6"/><trkpt lat="45.01" lon="6"/></trkseg>
+      <trkseg><trkpt lat="45.01" lon="6"/><trkpt lat="45.02" lon="6"/></trkseg></trk></gpx>`;
+    const r = parseGpx(segs);
+    expect(r.distanceM).toBeCloseTo(2224, -1);
+    expect(r.warning).toBeUndefined();
+  });
+});

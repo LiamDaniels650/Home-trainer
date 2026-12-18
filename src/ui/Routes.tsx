@@ -26,9 +26,9 @@ export function RouteSection() {
           e.currentTarget.value = '';
           if (!f) return;
           try {
-            const r = parseGpx(await f.text(), f.name.replace(/\.gpx$/i, ''));
+            const { warning, ...r } = parseGpx(await f.text(), f.name.replace(/\.gpx$/i, ''));
             await db.saveRoute(r);
-            setMsg({ ok: true, text: `Route « ${r.name} » importée${r.hasElevation ? '' : ', sans altitude : elle sera plate'}.` });
+            setMsg({ ok: true, text: `Route « ${r.name} » importée${r.hasElevation ? '' : ', sans altitude : elle sera plate'}.${warning ? ' ' + warning : ''}` });
             reload();
           } catch (err) {
             setMsg({ ok: false, text: (err as Error).message });
