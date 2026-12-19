@@ -73,8 +73,26 @@ L'app est un site statique hébergé gratuitement sur GitHub Pages. Seul le code
    - Site web : `https://liamdaniels650.github.io`
    - **Authorization Callback Domain** : `liamdaniels650.github.io`
 2. Dans l'app (Réglages → Strava), colle le **Client ID** et le **Client Secret**.
-3. Touche **Connecter à Strava** et accepte « Importer des activités ».
-4. Ensuite, dans chaque séance : **Envoyer sur Strava**.
+3. Touche **Connecter à Strava** et accepte l'importation et la lecture des activités.
+4. Ensuite, dans chaque séance : **Envoyer sur Strava**, ou coche « Envoyer chaque séance sur Strava quand je valide le résumé ».
+
+Si tu étais connecté avant la lecture des activités, les Réglages proposent **Reconnecter Strava** : c'est nécessaire une fois.
+
+## Sorties dehors (depuis Strava)
+
+Tes sorties vélo dehors (pas le home trainer ni le vélo virtuel) sont importées de Strava : 90 jours la première fois,
+puis automatiquement toutes les 6 h à l'ouverture de l'app, ou avec **Importer maintenant** (Réglages → Strava).
+Elles apparaissent dans Activités (le lien ouvre Strava) et comptent dans la forme, la fatigue, la séance du jour,
+la semaine et les objectifs. Leur charge est estimée : capteur de puissance s'il y en a un, sinon FC moyenne
+rapportée à 90 % de ta FC max, sinon d'après la durée et le dénivelé. Elles ne comptent pas dans la courbe de puissance.
+
+## Résumé de fin de séance et progression
+
+Après « Terminer », l'activité s'ouvre sur un résumé : records battus, charge, comparaison avec la dernière fois
+(même séance guidée, même route, ou séance libre de durée proche), ressenti de 1 à 10 et commentaire.
+**Valider** l'enregistre ; avec l'envoi automatique, la séance part sur Strava avec ton ressenti en description.
+
+Sur la fiche d'une séance guidée ou d'une route, **Ta progression** montre toutes tes tentatives et leur évolution.
 
 Si l'envoi échoue, utilise **Exporter .tcx** puis importe le fichier sur strava.com (menu « + » → Importer une activité).
 

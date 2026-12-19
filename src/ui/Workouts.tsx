@@ -1,3 +1,5 @@
+import { AttemptsCard } from './AttemptsCard';
+import { workoutAttempts } from '../core/review';
 import { navigate } from '../app';
 import type { Workout } from '../core/types';
 import { KIND_LABELS, PRESETS, targetWatts, totalDuration } from '../core/workout';
@@ -56,9 +58,9 @@ export function WorkoutList() {
 }
 
 export function WorkoutDetail({ id }: { id: string }) {
-  const [data] = useAsync(async () => ({ w: await findWorkout(id), st: await db.getSettings() }), [id]);
+  const [data] = useAsync(async () => ({ w: await findWorkout(id), st: await db.getSettings(), sessions: await db.listSessions() }), [id]);
   if (!data) return null;
-  const { w, st } = data;
+  const { w, st, sessions } = data;
   if (!w) return <div><Back href="#/seances" label="Séances" /><h1>Séance introuvable</h1></div>;
   return (
     <div>
@@ -75,6 +77,7 @@ export function WorkoutDetail({ id }: { id: string }) {
       <button class="primary block big-cta" disabled={!!activeRide()} onClick={() => { setPendingWorkout(w); navigate('/connexion'); }}>
         {activeRide() ? 'Une séance est déjà en cours' : 'Lancer cette séance'}
       </button>
+      {w && <AttemptsCard kind="workout" attempts={workoutAttempts(w, sessions)} />}
       <h2>Étapes</h2>
       <div class="card">
         {w.steps.map((s) => (

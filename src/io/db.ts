@@ -7,6 +7,7 @@ import { stepResults } from '../core/workout';
 import type { Draft, Route, Sample, Session, SessionRoute, Workout } from '../core/types';
 import type { LogEntry } from '../core/sensorlog';
 import type { WeekGoals } from '../core/goals';
+import type { OutdoorRide } from '../core/outdoor';
 
 export interface StravaSettings {
   clientId: string;
@@ -15,6 +16,8 @@ export interface StravaSettings {
   refreshToken?: string;
   expiresAt?: number;
   athleteName?: string;
+  /** droits accordés lors de la connexion */
+  scopes?: string[];
 }
 
 export interface Settings {
@@ -40,6 +43,8 @@ export interface Settings {
   voiceOn?: boolean;
   /** point régulier vocal toutes les N minutes (0 = jamais, absent = 10) */
   voiceEveryMin?: number;
+  /** envoyer automatiquement chaque séance sur Strava après le résumé */
+  stravaAuto?: boolean;
   lastSpeedDeviceId?: string;
   lastHrDeviceId?: string;
 }
@@ -50,7 +55,7 @@ let dbp: Promise<IDBPDatabase> | null = null;
 
 function db(): Promise<IDBPDatabase> {
   if (!dbp) {
-    dbp = openDB('home-trainer', 3, {
+    dbp = openDB('home-trainer', 4, {
       upgrade(d, oldVersion) {
         if (oldVersion < 1) {
           d.createObjectStore('sessions', { keyPath: 'id' });
@@ -58,6 +63,7 @@ function db(): Promise<IDBPDatabase> {
         }
         if (oldVersion < 2) d.createObjectStore('workouts', { keyPath: 'id' });
         if (oldVersion < 3) d.createObjectStore('routes', { keyPath: 'id' });
+        if (oldVersion < 4) d.createObjectStore('outdoor', { keyPath: 'id' });
       },
     });
   }
@@ -93,6 +99,31 @@ export async function getSession(id: string): Promise<Session | undefined> {
 
 export async function deleteSession(id: string): Promise<void> {
   await (await db()).delete('sessions', id);
+}
+
+/** Sorties dehors importées de Strava, de la plus récente à la plus ancienne. */
+export async function listOutdoor(): Promise<OutdoorRide[]> {
+  const all = (await (await db()).getAll('outdoor')) as OutdoorRide[];
+  return all.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
+export async function saveOutdoor(rides: OutdoorRide[]): Promise<void> {
+  const tx = (await db()).transaction('outdoor', 'readwrite');
+  for (const r of rides) await tx.store.put(r);
+  await tx.done;
+}
+
+export async function clearOutdoor(): Promise<void> {
+  await (await db()).clear('outdoor');
+}
+
+/** Date (ms) du dernier import des sorties dehors, 0 si jamais. */
+export async function getOutdoorSyncAt(): Promise<number> {
+  return ((await (await db()).get('kv', 'outdoorSyncAt')) as number | undefined) ?? 0;
+}
+
+export async function setOutdoorSyncAt(ms: number): Promise<void> {
+  await (await db()).put('kv', ms, 'outdoorSyncAt');
 }
 
 export async function saveDraft(d: Draft): Promise<void> {

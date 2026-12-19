@@ -250,7 +250,7 @@ export async function startRide(draft: Draft | null, level?: number): Promise<Ri
 /** Termine et enregistre. Renvoie null si la séance est vide (rien n'est enregistré). */
 export async function finishRide(): Promise<Session | null> {
   if (!active) return null;
-  const session = active.recorder.finish();
+  const session: Session = { ...active.recorder.finish(), pendingReview: true };
   // Enregistrer d'abord : en cas d'échec, la séance continue et le brouillon reste.
   if (session.samples.length) await db.saveSession(session);
   active.stop();
@@ -261,7 +261,7 @@ export async function finishRide(): Promise<Session | null> {
 }
 
 export async function finishDraft(d: Draft): Promise<Session | null> {
-  const session = Recorder.restore(d).finish();
+  const session: Session = { ...Recorder.restore(d).finish(), pendingReview: true };
   if (session.samples.length) await db.saveSession(session);
   await db.clearDraft();
   return session.samples.length ? session : null;

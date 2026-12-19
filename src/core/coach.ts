@@ -1,6 +1,7 @@
 import { dailyLoads, sessionLoad } from './stats';
 import { fitnessSeries } from './metrics';
 import type { Session } from './types';
+import { extraDaily, type ExtraLoad } from './outdoor';
 
 export interface Suggestion {
   /** séance prête à l'emploi proposée, null pour un jour de repos */
@@ -26,21 +27,22 @@ function lastDone(sessions: Session[], workoutId: string): number {
  * Séance du jour, d'après la fraîcheur (forme − fatigue), la dernière séance intense et la date du dernier test de FTP.
  * Règles simples et lisibles, pas un plan d'entraînement complet.
  */
-export function suggestWorkout(sessions: Session[], ftp: number, now: Date): Suggestion {
-  if (!sessions.length) {
+export function suggestWorkout(sessions: Session[], ftp: number, now: Date, extras: ExtraLoad[] = []): Suggestion {
+  if (!sessions.length && !extras.length) {
     return { workoutId: 'preset-decouverte', level: 'facile', title: 'Découverte 30 min', reason: 'Pour commencer : une séance courte avec quelques accélérations.' };
   }
   const from = new Date(now.getTime() - 120 * DAY);
-  const series = fitnessSeries(dailyLoads(sessions, ftp), from, now);
+  const series = fitnessSeries(extraDaily(dailyLoads(sessions, ftp), extras), from, now);
   const tsb = series.length ? series[series.length - 1].tsb : 0;
   const t = now.getTime();
-  const recentHard = sessions.some((s) => t - Date.parse(s.startedAt) < 36 * 3600000 && sessionIntensity(s, ftp) >= 0.85 && sessionLoad(s, ftp) > 30);
+  const recentHard = sessions.some((s) => t - Date.parse(s.startedAt) < 36 * 3600000 && sessionIntensity(s, ftp) >= 0.85 && sessionLoad(s, ftp) > 30)
+    || extras.some((e) => t - Date.parse(e.startedAt) < 36 * 3600000 && e.intensity >= 0.85 && e.load > 30);
 
   if (tsb < -25) {
     return { workoutId: null, level: 'repos', title: 'Repos', reason: `Beaucoup de fatigue accumulée (fraîcheur ${Math.round(tsb)}). Un jour sans vélo te fera progresser.` };
   }
   if (recentHard) {
-    return { workoutId: 'preset-recup', level: 'facile', title: 'Récupération 30 min', reason: 'Séance intense hier ou aujourd\'hui : roule tranquille pour récupérer.' };
+    return { workoutId: 'preset-recup', level: 'facile', title: 'Récupération 30 min', reason: 'Effort intense hier ou aujourd\'hui : roule tranquille pour récupérer.' };
   }
   if (tsb < -10) {
     return { workoutId: 'preset-endurance', level: 'facile', title: 'Endurance 45 min', reason: `Un peu de fatigue (fraîcheur ${Math.round(tsb)}) : de l'endurance, sans forcer.` };

@@ -68,6 +68,11 @@ export interface Session {
   route?: SessionRoute;
   /** journal des capteurs (connexions, coupures, contact de la ceinture…) */
   sensorLog?: LogEntry[];
+  /** séance qui vient d'être terminée : le résumé de fin de séance attend d'être validé */
+  pendingReview?: boolean;
+  /** ressenti de 1 (très facile) à 10 (épuisant) */
+  feeling?: number;
+  comment?: string;
 }
 
 export interface SessionRoute {

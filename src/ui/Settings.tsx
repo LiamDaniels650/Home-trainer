@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import * as db from '../io/db';
 import { shareFile } from '../io/files';
-import { isStravaConnected, stravaAuthUrl } from '../io/strava';
+import { canReadActivities, isStravaConnected, stravaAuthUrl } from '../io/strava';
+import { syncOutdoor } from '../io/outdoorSync';
 import { estimatePower } from '../core/power';
 import { useAsync } from './hooks';
 import { calibrationStatus } from './Rolldown';
@@ -151,7 +152,12 @@ export function SettingsScreen({ notice }: { notice?: string }) {
         {connected ? (
           <>
             <div class="list-row" style="padding-top:0"><span class="avatar on"><Icon name="check" size={18} /></span><span class="list-title">Connecté{s.strava?.athleteName ? ` en tant que ${s.strava.athleteName}` : ''}</span></div>
-            <ConfirmButton class="block" confirmLabel="Confirmer la déconnexion" onConfirm={() => save((c) => ({ strava: { clientId: c.strava?.clientId ?? '', clientSecret: c.strava?.clientSecret ?? '' } }))}>Déconnecter</ConfirmButton>
+            <label class="check-row">
+              <input type="checkbox" checked={!!s.stravaAuto} onChange={(e) => { const v = e.currentTarget.checked; save({ stravaAuto: v }); }} />
+              Envoyer chaque séance sur Strava quand je valide le résumé
+            </label>
+            <OutdoorImport s={s} />
+            <ConfirmButton class="block" confirmLabel="Confirmer la déconnexion" onConfirm={async () => { await db.clearOutdoor(); await db.setOutdoorSyncAt(0); await save((c) => ({ strava: { clientId: c.strava?.clientId ?? '', clientSecret: c.strava?.clientSecret ?? '' } })); }}>Déconnecter</ConfirmButton>
           </>
         ) : (
           <>
@@ -159,7 +165,7 @@ export function SettingsScreen({ notice }: { notice?: string }) {
               <li>Sur strava.com (connecté), ouvre <b>strava.com/settings/api</b>.</li>
               <li>Crée une application : nom « Home Trainer », catégorie « Training », site web <code>{location.origin}</code> et <b>Authorization Callback Domain</b> : <code>{location.hostname}</code>.</li>
               <li>Copie le <b>Client ID</b> et le <b>Client Secret</b> ci-dessous.</li>
-              <li>Touche « Connecter à Strava » et autorise l'importation d'activités.</li>
+              <li>Touche « Connecter à Strava » et autorise l'importation d'activités et la lecture de tes activités (pour tes sorties dehors).</li>
             </ol>
             <label>Client ID</label>
             <input inputMode="numeric" key={'f9-' + String(s.strava?.clientId ?? '')} defaultValue={s.strava?.clientId ?? ''} onChange={(e) => { const v = e.currentTarget.value.trim(); save((c) => ({ strava: { ...c.strava, clientId: v, clientSecret: c.strava?.clientSecret ?? '' } })); }} />
@@ -196,6 +202,41 @@ export function SettingsScreen({ notice }: { notice?: string }) {
         </label>
       </div>
       <p class="small muted" style="text-align:center">Puissance estimée à partir de la vitesse et du niveau (Elite Novo Force).</p>
+    </div>
+  );
+}
+
+/** Import des sorties vélo dehors depuis Strava (forme, fatigue, séance du jour, objectifs). */
+function OutdoorImport({ s }: { s: db.Settings }) {
+  const [info, reload] = useAsync(async () => ({ n: (await db.listOutdoor()).length, at: await db.getOutdoorSyncAt() }));
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  if (!canReadActivities(s)) {
+    return (
+      <div class="banner small" style="margin-top:12px">
+        <b>Sorties dehors</b>
+        Pour que tes sorties vélo dehors comptent dans ta forme, ta fatigue et tes objectifs, reconnecte Strava et autorise la lecture de tes activités.
+        <button class="primary block" onClick={() => { location.href = stravaAuthUrl(s.strava!.clientId, redirectUri()); }}>Reconnecter Strava</button>
+      </div>
+    );
+  }
+  return (
+    <div style="margin-top:12px">
+      <span class="list-title">Sorties dehors</span>
+      <div class="small muted" style="margin-top:4px">
+        {info ? `${info.n} sortie${info.n > 1 ? 's' : ''} importée${info.n > 1 ? 's' : ''}` : ''}
+        {info?.at ? `, dernier import ${new Date(info.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}.
+        {' '}Import automatique toutes les 6 h environ, sur les 90 derniers jours la première fois. Leur charge est estimée (capteur de puissance, sinon cardio, sinon dénivelé).
+      </div>
+      <button class="block" disabled={busy} onClick={async () => {
+        setBusy(true); setMsg(null);
+        const r = await syncOutdoor(true);
+        setBusy(false);
+        if (r.status === 'ok') setMsg({ ok: true, text: r.added ? `${r.added} nouvelle${r.added > 1 ? 's' : ''} sortie${r.added > 1 ? 's' : ''} importée${r.added > 1 ? 's' : ''}.` : 'Rien de nouveau.' });
+        else if (r.status === 'error') setMsg({ ok: false, text: r.message });
+        reload();
+      }}><Icon name="download" size={18} /> {busy ? 'Import en cours…' : 'Importer maintenant'}</button>
+      {msg && <p class="small" style={`color:${msg.ok ? 'var(--ok)' : 'var(--bad)'};margin:8px 0 0`}>{msg.text}</p>}
     </div>
   );
 }

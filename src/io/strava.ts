@@ -1,5 +1,6 @@
 import { toTcx } from '../core/tcx';
 import type { Session } from '../core/types';
+import { fromStrava, type OutdoorRide, type StravaActivity } from '../core/outdoor';
 import type { Settings } from './db';
 
 const AUTH = 'https://www.strava.com/oauth/authorize';
@@ -16,7 +17,7 @@ export function stravaAuthUrl(clientId: string, redirectUri: string): string {
   u.searchParams.set('redirect_uri', redirectUri);
   u.searchParams.set('response_type', 'code');
   u.searchParams.set('approval_prompt', 'auto');
-  u.searchParams.set('scope', 'activity:write');
+  u.searchParams.set('scope', 'activity:write,activity:read_all');
   return u.toString();
 }
 
@@ -41,20 +42,50 @@ export async function handleOAuthRedirect(settings: Settings, url: string): Prom
   const code = u.searchParams.get('code');
   const error = u.searchParams.get('error');
   if (!code && !error) return null;
-  if (error || !(u.searchParams.get('scope') ?? '').split(',').includes('activity:write')) {
+  const scopes = (u.searchParams.get('scope') ?? '').split(',').filter(Boolean);
+  if (error || !scopes.includes('activity:write')) {
     throw new Error("Autorisation Strava incomplète : coche bien « Importer des activités » (activity:write) lors de la connexion.");
   }
   if (!settings.strava?.clientId || !settings.strava.clientSecret) throw new Error('Renseigne le Client ID et le Client Secret dans les Réglages.');
   const t = await tokenRequest({ client_id: settings.strava.clientId, client_secret: settings.strava.clientSecret, code: code!, grant_type: 'authorization_code' });
   for (const k of ['code', 'scope', 'state', 'error']) u.searchParams.delete(k);
   return {
-    settings: { ...settings, strava: { ...settings.strava, accessToken: t.access_token, refreshToken: t.refresh_token, expiresAt: t.expires_at, athleteName: t.athlete?.firstname } },
+    settings: { ...settings, strava: { ...settings.strava, accessToken: t.access_token, refreshToken: t.refresh_token, expiresAt: t.expires_at, athleteName: t.athlete?.firstname, scopes } },
     cleanUrl: u.toString(),
   };
 }
 
 export function isStravaConnected(s: Settings): boolean {
   return !!s.strava?.refreshToken;
+}
+
+/** L'app a le droit de lire les activités (connexions faites avant la lecture : non, il faut reconnecter). */
+export function canReadActivities(s: Settings): boolean {
+  return isStravaConnected(s) && !!s.strava?.scopes?.some((x) => x === 'activity:read_all' || x === 'activity:read');
+}
+
+const PAGE = 100;
+const MAX_PAGES = 20;
+
+/** Sorties vélo dehors commencées après `afterS` (secondes depuis 1970), page par page. Jeton valide requis. */
+export async function fetchOutdoorRides(settings: Settings, afterS: number): Promise<OutdoorRide[]> {
+  const token = settings.strava?.accessToken;
+  if (!token) throw new Error('Strava n\'est pas connecté. Va dans Réglages → Strava.');
+  const out: OutdoorRide[] = [];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const res = await call(`${API}/athlete/activities?after=${Math.floor(afterS)}&per_page=${PAGE}&page=${page}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (res.status === 401) throw new Error('Strava refuse la lecture des activités : reconnecte Strava dans les Réglages et autorise la lecture de tes activités.');
+    if (res.status === 429) throw new Error('Strava limite le nombre de demandes : réessaie dans un quart d\'heure.');
+    if (!res.ok) throw new Error(`Strava a répondu par une erreur (${res.status}). Réessaie plus tard.`);
+    const list = (await res.json().catch(() => null)) as StravaActivity[] | null;
+    if (!Array.isArray(list)) throw new Error('Réponse inattendue de Strava.');
+    for (const a of list) {
+      const r = fromStrava(a);
+      if (r) out.push(r);
+    }
+    if (list.length < PAGE) break;
+  }
+  return out;
 }
 
 /** Rafraîchit le jeton d'accès s'il expire dans moins de 60 s. Renvoie les réglages (à sauvegarder s'ils changent). */
@@ -90,7 +121,7 @@ async function readStatus(res: Response): Promise<UploadStatus> {
 }
 
 /** Envoie la séance (TCX) puis attend que Strava l'ait traitée. Les réglages doivent avoir un jeton valide. */
-export async function uploadSession(s: Session, settings: Settings): Promise<UploadResult> {
+export async function uploadSession(s: Session, settings: Settings, description?: string): Promise<UploadResult> {
   const token = settings.strava?.accessToken;
   if (!token) throw new Error('Strava n\'est pas connecté. Va dans Réglages → Strava.');
   const headers = { Authorization: `Bearer ${token}` };
@@ -101,6 +132,7 @@ export async function uploadSession(s: Session, settings: Settings): Promise<Upl
   const label = s.route?.name ?? s.workout?.name;
   fd.append('name', label ? `Home trainer · ${label}` : 'Home trainer');
   fd.append('external_id', `${s.id}.tcx`);
+  if (description) fd.append('description', description);
   let u = await readStatus(await call(`${API}/uploads`, { method: 'POST', headers, body: fd }));
   for (let i = 0; ; i++) {
     if (u.error) {

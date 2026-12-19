@@ -103,3 +103,25 @@ describe('séance du jour', () => {
     }
   });
 });
+
+describe('sorties dehors dans la séance du jour et les objectifs', () => {
+  const now = new Date(2026, 11, 17, 18);
+  const hard = { startedAt: new Date(2026, 11, 17, 9).toISOString(), durationS: 7200, load: 140, intensity: 0.9 };
+  test('une sortie dehors intense hier ou aujourd\'hui → récupération', () => {
+    const list = [mk('a', 5, Array(1800).fill(150), { now })];
+    expect(suggestWorkout(list, 200, now).workoutId).not.toBe('preset-recup');
+    expect(suggestWorkout(list, 200, now, [hard]).workoutId).toBe('preset-recup');
+  });
+  test('sans séance mais avec des sorties dehors : pas la séance découverte', () => {
+    const easy = { ...hard, startedAt: new Date(2026, 11, 10).toISOString(), intensity: 0.6, load: 60 };
+    expect(suggestWorkout([], 200, now, [easy]).workoutId).not.toBe('preset-decouverte');
+  });
+  test('les objectifs de la semaine comptent les sorties dehors', () => {
+    const list = [mk('a', 1, Array(3600).fill(200), { now })];
+    const before = weekProgress(list, now, 200);
+    const after = weekProgress(list, now, 200, [hard, { ...hard, startedAt: new Date(2026, 11, 1).toISOString() }]);
+    expect(after.count).toBe(before.count + 1);
+    expect(after.hours).toBeCloseTo(before.hours + 2, 1);
+    expect(after.load).toBe(before.load + 140);
+  });
+});

@@ -8,15 +8,18 @@ function startOfWeek(d: Date): Date {
   return s;
 }
 
-function total(list: Session[]): Totals {
+/** Ce qu'il faut pour les totaux : une séance, ou une sortie dehors présentée comme telle. */
+export interface Timed { startedAt: string; summary: { durationS: number; distanceM: number } }
+
+function total(list: Timed[]): Totals {
   return list.reduce((t, s) => ({ count: t.count + 1, durationS: t.durationS + s.summary.durationS, distanceM: t.distanceM + s.summary.distanceM }),
     { count: 0, durationS: 0, distanceM: 0 });
 }
 
-export function weeklyTotals(sessions: Session[], now: Date): { week: Totals; month: Totals } {
+export function weeklyTotals(sessions: Timed[], now: Date): { week: Totals; month: Totals } {
   const w = startOfWeek(now).getTime();
   const m = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-  const at = (s: Session) => new Date(s.startedAt).getTime();
+  const at = (s: Timed) => new Date(s.startedAt).getTime();
   return { week: total(sessions.filter((s) => at(s) >= w)), month: total(sessions.filter((s) => at(s) >= m)) };
 }
 

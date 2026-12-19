@@ -1,3 +1,5 @@
+import { AttemptsCard } from './AttemptsCard';
+import { routeAttempts } from '../core/review';
 import { useState } from 'preact/hooks';
 import { navigate } from '../app';
 import { parseGpx } from '../core/gpx';
@@ -60,6 +62,7 @@ export function RouteSection() {
 
 export function RouteDetail({ id }: { id: string }) {
   const [route, reload] = useAsync(() => db.getRoute(id), [id]);
+  const [sessions] = useAsync(() => db.listSessions(), [id]);
   const [name, setName] = useState<string | null>(null);
   if (route === undefined) return null;
   if (!route) return <div><Back href="#/seances" label="Séances" /><h1>Route introuvable</h1></div>;
@@ -81,6 +84,7 @@ export function RouteDetail({ id }: { id: string }) {
       <button class="primary block big-cta" disabled={!!activeRide()} onClick={() => { setPendingRoute(r); navigate('/connexion'); }}>
         {activeRide() ? 'Une séance est déjà en cours' : 'Rouler sur cette route'}
       </button>
+      {sessions && <AttemptsCard kind="route" attempts={routeAttempts(r.id, sessions)} />}
       <h2>Nom de la route</h2>
       <div class="row">
         <input value={name ?? r.name} onInput={(e) => setName(e.currentTarget.value)} aria-label="Nom de la route" />

@@ -15,12 +15,15 @@ import { ConfirmButton } from './ConfirmButton';
 import { KIND_LABELS, targetWatts } from '../core/workout';
 import { pctColor } from './WorkoutProfile';
 import { RouteProfile, RouteTrace } from './RouteViews';
+import { ReviewCard } from './ReviewCard';
+import { feelingLabel } from '../core/review';
 
 const BEST_LABELS = { '5': '5 s', '60': '1 min', '300': '5 min', '1200': '20 min' } as const;
 
 export function SessionDetail({ id, actions }: { id: string; actions?: (s: import('../core/types').Session, reload: () => void) => ComponentChildren }) {
   const [session, reload] = useAsync(() => db.getSession(id), [id]);
   const [settings, reloadSettings] = useAsync(() => db.getSettings());
+  const [all] = useAsync(() => db.listSessions(), [id]);
   const series = useMemo(() => session && {
     x: session.samples.map((s) => s.t),
     speed: session.samples.map((s) => s.speed),
@@ -40,6 +43,7 @@ export function SessionDetail({ id, actions }: { id: string; actions?: (s: impor
   return (
     <div>
       <Back href="#/historique" label="Activités" />
+      {session.pendingReview && all && settings && <ReviewCard session={session} all={all} settings={settings} onDone={reload} />}
       <div class="card" style="margin-top:8px">
         <div class="activity-head">
           <span class="avatar"><Icon name={session.route ? 'route' : session.workout ? 'target-arrow' : 'bike'} size={20} /></span>
@@ -65,6 +69,12 @@ export function SessionDetail({ id, actions }: { id: string; actions?: (s: impor
           {m.avgCadence != null && <Stat label="Cadence moy." value={m.avgCadence} unit="tr/min" />}
           {ef != null && <Stat label="Efficacité" value={fmtNum(ef, 2)} unit="W/bpm" />}
         </div>
+        {(session.feeling || session.comment) && !session.pendingReview && (
+          <div class="small feeling-line">
+            {session.feeling ? <b>Ressenti {session.feeling}/10, {feelingLabel(session.feeling)}. </b> : null}
+            {session.comment}
+          </div>
+        )}
         <div class="small muted" style="margin-top:10px">Intensité et charge calculées avec une FTP de {ftp} W. Une charge de 100 correspond à une heure à fond sur ta FTP.</div>
       </div>
 

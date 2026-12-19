@@ -15,6 +15,8 @@ import { WorkoutProfile } from './WorkoutProfile';
 import type { Session } from '../core/types';
 import { ConfirmButton } from './ConfirmButton';
 import { useState } from 'preact/hooks';
+import { asTimed, outdoorExtras, type ExtraLoad } from '../core/outdoor';
+import { useOutdoorSync } from './outdoor';
 
 let powerNotice: number | null = null;
 /** Nombre de séances recalculées avec la courbe Elite à ce lancement (message affiché une fois). */
@@ -23,11 +25,14 @@ export function setPowerNotice(n: number): void { powerNotice = n; }
 export function Home() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(powerNotice);
-  const [data, reload] = useAsync(async () => ({ draft: await db.getDraft(), sessions: await db.listSessions(), settings: await db.getSettings() }));
+  const [data, reload] = useAsync(async () => ({ draft: await db.getDraft(), sessions: await db.listSessions(), outdoor: await db.listOutdoor(), settings: await db.getSettings() }));
+  useOutdoorSync(reload);
   if (!data) return null;
-  const { draft, sessions } = data;
+  const { draft, sessions, outdoor } = data;
+  const extras = outdoorExtras(outdoor, data.settings.ftp, data.settings.hrMax);
+  const timed = [...sessions, ...outdoor.map(asTimed)];
   const last = sessions[0];
-  const { week } = weeklyTotals(sessions, new Date());
+  const { week } = weeklyTotals(timed, new Date());
   const riding = activeRide();
 
   const h = new Date().getHours();
@@ -93,17 +98,17 @@ export function Home() {
         </div>
       )}
 
-      {!riding && !draft && <TodayCard sessions={sessions} ftp={data.settings.ftp} />}
+      {!riding && !draft && <TodayCard sessions={sessions} extras={extras} ftp={data.settings.ftp} />}
 
       <div class="card">
         <span class="card-title">Cette semaine</span>
         <div class="activity-stats">
-          <Stat label="Séances" value={week.count} />
+          <Stat label="Sorties" value={week.count} />
           <Stat label="Durée" value={fmtHM(week.durationS)} />
           <Stat label="Distance" value={fmtKm(week.distanceM, 1)} unit="km" />
         </div>
-        <WeekBars sessions={sessions} />
-        <GoalBars sessions={sessions} goals={data.settings.goals} ftp={data.settings.ftp} />
+        <WeekBars sessions={timed} />
+        <GoalBars sessions={sessions} extras={extras} goals={data.settings.goals} ftp={data.settings.ftp} />
       </div>
 
       {sessions.length > 0 && <h2>Activités récentes</h2>}
@@ -116,8 +121,8 @@ export function Home() {
 const LEVEL_LABEL: Record<Suggestion['level'], string> = { repos: 'Repos', facile: 'Facile', modere: 'Modéré', dur: 'Intense', test: 'Test' };
 
 /** Séance du jour proposée d'après la fraîcheur et les dernières séances. */
-function TodayCard({ sessions, ftp }: { sessions: Session[]; ftp: number }) {
-  const s = suggestWorkout(sessions, ftp, new Date());
+function TodayCard({ sessions, extras, ftp }: { sessions: Session[]; extras: ExtraLoad[]; ftp: number }) {
+  const s = suggestWorkout(sessions, ftp, new Date(), extras);
   const w = s.workoutId ? PRESETS.find((p) => p.id === s.workoutId) : undefined;
   return (
     <div class="card today">
@@ -138,13 +143,13 @@ function TodayCard({ sessions, ftp }: { sessions: Session[]; ftp: number }) {
 }
 
 /** Jauges des objectifs de la semaine. */
-function GoalBars({ sessions, goals, ftp }: { sessions: Session[]; goals?: WeekGoals; ftp: number }) {
+function GoalBars({ sessions, extras, goals, ftp }: { sessions: Session[]; extras: ExtraLoad[]; goals?: WeekGoals; ftp: number }) {
   if (!goals || !(goals.sessions || goals.hours || goals.load)) {
     return <a class="small" style="display:block;margin-top:12px" href="#/parametres">Fixer des objectifs pour la semaine</a>;
   }
-  const p = weekProgress(sessions, new Date(), ftp);
+  const p = weekProgress(sessions, new Date(), ftp, extras);
   const rows: [string, number, number, string][] = [];
-  if (goals.sessions) rows.push(['Séances', p.count, goals.sessions, `${p.count} / ${goals.sessions}`]);
+  if (goals.sessions) rows.push(['Sorties', p.count, goals.sessions, `${p.count} / ${goals.sessions}`]);
   if (goals.hours) rows.push(['Heures', p.hours, goals.hours, `${fmtNum(p.hours)} / ${fmtNum(goals.hours)} h`]);
   if (goals.load) rows.push(['Charge', p.load, goals.load, `${p.load} / ${goals.load}`]);
   return (

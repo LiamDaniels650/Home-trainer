@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { ensureFreshToken, handleOAuthRedirect, stravaAuthUrl, uploadSession } from '../src/io/strava';
+import { canReadActivities, ensureFreshToken, fetchOutdoorRides, handleOAuthRedirect, stravaAuthUrl, uploadSession } from '../src/io/strava';
 import { DEFAULT_SETTINGS, type Settings } from '../src/io/db';
 import { summarize } from '../src/core/recorder';
 import type { Session } from '../src/core/types';
@@ -24,7 +24,7 @@ test("URL d'autorisation", () => {
   const u = new URL(stravaAuthUrl('42', 'https://liamdaniels650.github.io/Home-trainer/'));
   expect(u.origin + u.pathname).toBe('https://www.strava.com/oauth/authorize');
   expect(u.searchParams.get('client_id')).toBe('42');
-  expect(u.searchParams.get('scope')).toBe('activity:write');
+  expect(u.searchParams.get('scope')).toBe('activity:write,activity:read_all');
   expect(u.searchParams.get('approval_prompt')).toBe('auto');
   expect(u.searchParams.get('response_type')).toBe('code');
   expect(u.searchParams.get('redirect_uri')).toBe('https://liamdaniels650.github.io/Home-trainer/');
@@ -34,7 +34,7 @@ test('retour OAuth : échange du code', async () => {
   fetchMock.mockResolvedValueOnce(json({ access_token: 'A', refresh_token: 'R', expires_at: NOW + 21600, athlete: { firstname: 'Liam' } }));
   const base = { ...DEFAULT_SETTINGS, strava: { clientId: '42', clientSecret: 'sec' } };
   const r = await handleOAuthRedirect(base, 'https://x.io/Home-trainer/?state=&code=CODE&scope=read,activity:write#/parametres');
-  expect(r!.settings.strava).toMatchObject({ accessToken: 'A', refreshToken: 'R', expiresAt: NOW + 21600, athleteName: 'Liam' });
+  expect(r!.settings.strava).toMatchObject({ accessToken: 'A', refreshToken: 'R', expiresAt: NOW + 21600, athleteName: 'Liam', scopes: ['read', 'activity:write'] });
   expect(r!.cleanUrl).toBe('https://x.io/Home-trainer/#/parametres');
   const [url, init] = fetchMock.mock.calls[0];
   expect(url).toBe('https://www.strava.com/oauth/token');
@@ -155,4 +155,33 @@ test("nom de l'activité : nom de la route", async () => {
   const onRoute = { ...session, route: { id: 'x', name: 'Alpe test', distanceM: 1, gainM: 0, routeDistM: 1, gainDoneM: 0, completed: true } };
   await uploadSession(onRoute, connected);
   expect((fetchMock.mock.calls[0][1].body as FormData).get('name')).toBe('Home trainer · Alpe test');
+});
+
+test('droit de lecture : seulement si accordé à la connexion', () => {
+  expect(canReadActivities(connected)).toBe(false);
+  expect(canReadActivities({ ...connected, strava: { ...connected.strava!, scopes: ['read', 'activity:write', 'activity:read_all'] } })).toBe(true);
+  expect(canReadActivities({ ...DEFAULT_SETTINGS, strava: { clientId: '1', clientSecret: 's', scopes: ['activity:read_all'] } })).toBe(false);
+});
+
+test('import des sorties dehors : pages, filtre home trainer / course', async () => {
+  const ride = (id: number, extra = {}) => ({ id, name: `S${id}`, sport_type: 'Ride', start_date: '2026-12-01T09:00:00Z', moving_time: 3600, distance: 30000, total_elevation_gain: 100, ...extra });
+  const page1 = Array.from({ length: 100 }, (_, i) => ride(i + 1, i === 0 ? { trainer: true } : i === 1 ? { sport_type: 'Run' } : {}));
+  fetchMock.mockResolvedValueOnce(json(page1)).mockResolvedValueOnce(json([ride(500)]));
+  const list = await fetchOutdoorRides(connected, 1_700_000_000.7);
+  expect(list).toHaveLength(99);
+  expect(list.some((r) => r.id === 1 || r.id === 2)).toBe(false);
+  expect(fetchMock.mock.calls[0][0]).toBe('https://www.strava.com/api/v3/athlete/activities?after=1700000000&per_page=100&page=1');
+  expect(fetchMock.mock.calls[1][0]).toContain('page=2');
+  expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer tok');
+});
+
+test('import des sorties dehors : droit refusé', async () => {
+  fetchMock.mockResolvedValueOnce(json({ message: 'Authorization Error' }, 401));
+  await expect(fetchOutdoorRides(connected, 0)).rejects.toThrow(/reconnecte Strava/);
+});
+
+test("description envoyée avec la séance", async () => {
+  fetchMock.mockResolvedValueOnce(json({ id: 7, status: 'ready', activity_id: 5, error: null }, 201));
+  await uploadSession(session, connected, 'Ressenti 6/10');
+  expect((fetchMock.mock.calls[0][1].body as FormData).get('description')).toBe('Ressenti 6/10');
 });

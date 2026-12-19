@@ -1,4 +1,5 @@
-import { weeklyTotals } from '../core/stats';
+import { weeklyTotals, type Timed } from '../core/stats';
+import { asTimed, outdoorExtras, extraDaily, type ExtraLoad } from '../core/outdoor';
 import type { Session } from '../core/types';
 import * as db from '../io/db';
 import { fmtHM, fmtKm, fmtNum } from './format';
@@ -12,7 +13,7 @@ import { CURVE_DURATIONS, bestCurve, curveLabel } from '../core/powercurve';
 
 
 /** Durée par semaine sur les 8 dernières semaines (barres). */
-function WeeksChart({ sessions }: { sessions: Session[] }) {
+function WeeksChart({ sessions }: { sessions: Timed[] }) {
   const now = new Date();
   const weeks = Array.from({ length: 8 }, (_, i) => {
     // dimanche de la semaine visée : la semaine entière (lundi → dimanche) est comptée
@@ -39,10 +40,10 @@ function WeeksChart({ sessions }: { sessions: Session[] }) {
 }
 
 /** Forme, fatigue et fraîcheur sur les 90 derniers jours. */
-function FitnessCard({ sessions, ftp }: { sessions: Session[]; ftp: number }) {
+function FitnessCard({ sessions, extras, ftp }: { sessions: Session[]; extras: ExtraLoad[]; ftp: number }) {
   const today = new Date();
   const from = new Date(today); from.setDate(today.getDate() - 89);
-  const s = fitnessSeries(dailyLoads(sessions, ftp), from, today);
+  const s = fitnessSeries(extraDaily(dailyLoads(sessions, ftp), extras), from, today);
   const last = s[s.length - 1];
   const W = 320, H = 110;
   const max = Math.max(20, ...s.map((d) => Math.max(d.ctl, d.atl)));
@@ -67,6 +68,7 @@ function FitnessCard({ sessions, ftp }: { sessions: Session[]; ftp: number }) {
       <p class="small" style="margin:10px 0 0">{fresh}</p>
       <p class="small muted" style="margin:6px 0 0">
         La forme suit ta charge d'entraînement sur 6 semaines, la fatigue sur 7 jours. La fraîcheur est leur différence.
+        {extras.length > 0 && ' Les sorties dehors importées de Strava comptent, avec une charge estimée.'}
       </p>
     </div>
   );
@@ -156,10 +158,13 @@ function endOfDay(d: Date) { const e = new Date(d); e.setHours(23, 59, 59, 999);
 
 export function Progress() {
   const [sessions] = useAsync(() => db.listSessions());
+  const [outdoor] = useAsync(() => db.listOutdoor());
   const [settings] = useAsync(() => db.getSettings());
-  if (!sessions || !settings) return null;
-  const { week, month } = weeklyTotals(sessions, new Date());
-  const all = sessions.reduce((a, s) => ({ d: a.d + s.summary.distanceM, t: a.t + s.summary.durationS }), { d: 0, t: 0 });
+  if (!sessions || !settings || !outdoor) return null;
+  const timed: Timed[] = [...sessions, ...outdoor.map(asTimed)];
+  const extras = outdoorExtras(outdoor, settings.ftp, settings.hrMax);
+  const { week, month } = weeklyTotals(timed, new Date());
+  const all = timed.reduce((a, s) => ({ d: a.d + s.summary.distanceM, t: a.t + s.summary.durationS }), { d: 0, t: 0 });
   return (
     <div>
       <div class="row">
@@ -169,7 +174,7 @@ export function Progress() {
       <div class="card">
         <div class="activity-stats">
           <Stat label="FTP" value={settings.ftp} unit="W" color="var(--power)" />
-          <Stat label="Activités" value={sessions.length} />
+          <Stat label="Activités" value={timed.length} />
           <Stat label="Au total" value={fmtKm(all.d, 0)} unit="km" />
           <Stat label="Temps" value={fmtHM(all.t)} />
         </div>
@@ -190,8 +195,8 @@ export function Progress() {
           <Stat label="Distance" value={fmtKm(month.distanceM, 1)} unit="km" />
         </div>
       </div>
-      <FitnessCard sessions={sessions} ftp={settings.ftp} />
-      <WeeksChart sessions={sessions} />
+      <FitnessCard sessions={sessions} extras={extras} ftp={settings.ftp} />
+      <WeeksChart sessions={timed} />
       <EfficiencyCard sessions={sessions} ftp={settings.ftp} />
       <PowerCurveCard sessions={sessions} />
       <p class="small muted" style="text-align:center">Puissances estimées à partir de la courbe Elite du Novo Force.</p>

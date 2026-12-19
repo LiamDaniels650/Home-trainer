@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import type { Session } from '../core/types';
+import type { OutdoorRide } from '../core/outdoor';
 import { fmtDay, fmtHM, fmtKm, sessionTitle } from './format';
 import { Icon } from './Icon';
 
@@ -59,6 +60,29 @@ export function ActivityCard({ s }: { s: Session }) {
         <Stat label="Puissance moy." value={s.summary.avgPower} unit="W" />
       </div>
       <Spark values={s.samples.map((p) => p.power)} />
+    </a>
+  );
+}
+
+/** Une sortie dehors importée de Strava (pas de détail dans l'app : le lien ouvre Strava). */
+export function OutdoorCard({ r, load }: { r: OutdoorRide; load: number }) {
+  return (
+    <a class="card activity outdoor" href={`https://www.strava.com/activities/${r.id}`} target="_blank" rel="noopener">
+      <div class="activity-head">
+        <span class="avatar outdoor"><Icon name="mountain" size={20} /></span>
+        <div style="flex:1;min-width:0">
+          <div class="activity-meta">{fmtDay(r.startedAt)}</div>
+          <div class="activity-meta">Sortie dehors, depuis Strava</div>
+        </div>
+        <Icon name="arrow-up-right" size={18} />
+      </div>
+      <div class="activity-title">{r.name}</div>
+      <div class="activity-stats">
+        <Stat label="Distance" value={fmtKm(r.distanceM, 1)} unit="km" />
+        <Stat label="Durée" value={fmtHM(r.durationS)} />
+        <Stat label="Dénivelé" value={Math.round(r.gainM)} unit="m" />
+        <Stat label="Charge" value={load} />
+      </div>
     </a>
   );
 }
