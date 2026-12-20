@@ -92,6 +92,7 @@ describe('OpenRouter', () => {
     const waits: number[] = [];
     expect((await askAi('k', FREE_ROUTER, msgs, { fetchFn: f.fn, sleep: async (ms) => { waits.push(ms); } })).text).toBe('Ok');
     expect(f.calls.map((c) => c.body.model)).toEqual([FREE_ROUTER, FREE_ROUTER]);
+    expect(f.calls[0].body).not.toHaveProperty('max_tokens');
     expect(waits).toEqual([1500]);
   });
   test('modèle saturé (429) : passe au routeur gratuit', async () => {
@@ -116,8 +117,14 @@ describe('OpenRouter', () => {
     expect(f.calls).toHaveLength(0);
   });
   test('réponse vide partout : erreur', async () => {
-    const f = fakeFetch([ok(''), ok('<think>x</think>')]);
-    await expect(askAi('k', 'a/b:free', msgs, { fetchFn: f.fn, sleep: async () => {} })).rejects.toMatchObject({ kind: 'indisponible' });
+    const f = fakeFetch([ok(''), ok('<think>x</think>'), { status: 200, body: { choices: [{ message: { content: null }, finish_reason: 'length' }] } }]);
+    await expect(askAi('k', 'a/b:free', msgs, { fetchFn: f.fn, sleep: async () => {} })).rejects.toMatchObject({ kind: 'indisponible', message: expect.stringContaining('fin : length') });
+    expect(f.calls).toHaveLength(3);
+  });
+  test('réponse en morceaux, ou vide puis correcte au nouvel essai', async () => {
+    const parts = { status: 200, body: { choices: [{ message: { content: [{ type: 'text', text: 'Bon ' }, { type: 'text', text: 'travail.' }] } }] } };
+    expect((await askAi('k', FREE_ROUTER, msgs, { fetchFn: fakeFetch([parts]).fn })).text).toBe('Bon travail.');
+    expect((await askAi('k', FREE_ROUTER, msgs, { fetchFn: fakeFetch([ok(''), ok('Ok')]).fn, sleep: async () => {} })).text).toBe('Ok');
   });
   test('vérification de la clé', async () => {
     expect(await checkKey('k', fakeFetch([{ status: 200, body: { data: { is_free_tier: true } } }]).fn)).toEqual({ ok: true, freeTier: true });

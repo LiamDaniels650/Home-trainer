@@ -28,13 +28,27 @@ async function post(fetchFn: Fetch, key: string, model: string, messages: ChatMe
     return await fetchFn(`${API}/chat/completions`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages, temperature: 0.6, max_tokens: 1500 }),
+      // pas de max_tokens : les modèles qui « réfléchissent » l'épuisent avant d'écrire la réponse
+      body: JSON.stringify({ model, messages, temperature: 0.6 }),
       signal,
     });
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e;
     throw new AiError("Impossible de joindre OpenRouter. Vérifie ta connexion internet.", 'reseau');
   }
+}
+
+interface Completion {
+  choices?: { message?: { content?: unknown }; finish_reason?: string | null; error?: { message?: string } }[];
+  model?: string;
+  error?: { message?: string; code?: number };
+}
+
+/** Texte de la réponse, qu'il arrive en chaîne ou en morceaux ({ type: 'text', text }). */
+function contentText(c: unknown): string {
+  if (typeof c === 'string') return c;
+  if (Array.isArray(c)) return c.map((p) => (typeof p === 'string' ? p : typeof p?.text === 'string' ? p.text : '')).join('');
+  return '';
 }
 
 /**
@@ -46,14 +60,14 @@ export async function askAi(key: string, model: string, messages: ChatMessage[],
   if (!isFreeModel(model)) throw new AiError('Seuls les modèles gratuits (nom finissant par « :free ») sont autorisés.', 'modele');
   const fetchFn = o.fetchFn ?? fetch.bind(globalThis);
   // modèle choisi puis routeur gratuit ; avec le routeur seul, un second essai après une courte pause
-  const candidates = model.trim() === FREE_ROUTER ? [FREE_ROUTER, FREE_ROUTER] : [model.trim(), FREE_ROUTER];
+  const candidates = model.trim() === FREE_ROUTER ? [FREE_ROUTER, FREE_ROUTER, FREE_ROUTER] : [model.trim(), FREE_ROUTER, FREE_ROUTER];
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   let last: AiError = new AiError(BUSY, 'indisponible');
   for (const [k, m] of candidates.entries()) {
     if (k > 0 && last.kind === 'indisponible') await sleep(1500);
     o.onRequest?.();
     const res = await post(fetchFn, key.trim(), m, messages, o.signal);
-    const data = await res.json().catch(() => null) as { choices?: { message?: { content?: string | null } }[]; model?: string; error?: { message?: string; code?: number } } | null;
+    const data = await res.json().catch(() => null) as Completion | null;
     if (res.status === 401 || res.status === 403) throw new AiError('Clé OpenRouter refusée. Vérifie-la dans les Réglages (ou crée-en une nouvelle).', 'cle');
     if (res.status === 402) throw new AiError('OpenRouter demande des crédits pour cette requête : garde un modèle gratuit.', 'modele');
     if (res.status === 429) {
@@ -63,8 +77,13 @@ export async function askAi(key: string, model: string, messages: ChatMessage[],
       continue;
     }
     if (!res.ok) { last = new AiError(`OpenRouter ne répond pas correctement (${res.status}). Réessaie plus tard.`, 'indisponible'); continue; }
-    const text = cleanAnswer(data?.choices?.[0]?.message?.content ?? '');
-    if (!text) { last = new AiError("Le modèle n'a rien répondu. Réessaie.", 'indisponible'); continue; }
+    const choice = data?.choices?.[0];
+    const text = cleanAnswer(contentText(choice?.message?.content));
+    if (!text) {
+      const why = data?.error?.message ?? choice?.error?.message ?? (choice?.finish_reason ? `fin : ${choice.finish_reason}` : 'réponse vide');
+      last = new AiError(`Le modèle n'a rien répondu (${why.slice(0, 120)}). Réessaie dans un instant.`, 'indisponible');
+      continue;
+    }
     return { text, model: data?.model ?? m };
   }
   throw last;
