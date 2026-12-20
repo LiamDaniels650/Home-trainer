@@ -8,6 +8,7 @@ import type { Draft, Route, Sample, Session, SessionRoute, Workout } from '../co
 import type { LogEntry } from '../core/sensorlog';
 import type { WeekGoals } from '../core/goals';
 import type { OutdoorRide } from '../core/outdoor';
+import type { StrengthLog } from '../core/strength';
 
 export interface StravaSettings {
   clientId: string;
@@ -43,6 +44,9 @@ export interface Settings {
   voiceOn?: boolean;
   /** point régulier vocal toutes les N minutes (0 = jamais, absent = 10) */
   voiceEveryMin?: number;
+  /** coach : jours d'entraînement (0 = dimanche … 6 = samedi) et date d'activation (ISO) */
+  coachDays?: number[];
+  coachStart?: string;
   /** envoyer automatiquement chaque séance sur Strava après le résumé */
   stravaAuto?: boolean;
   lastSpeedDeviceId?: string;
@@ -55,7 +59,7 @@ let dbp: Promise<IDBPDatabase> | null = null;
 
 function db(): Promise<IDBPDatabase> {
   if (!dbp) {
-    dbp = openDB('home-trainer', 4, {
+    dbp = openDB('home-trainer', 5, {
       upgrade(d, oldVersion) {
         if (oldVersion < 1) {
           d.createObjectStore('sessions', { keyPath: 'id' });
@@ -64,6 +68,7 @@ function db(): Promise<IDBPDatabase> {
         if (oldVersion < 2) d.createObjectStore('workouts', { keyPath: 'id' });
         if (oldVersion < 3) d.createObjectStore('routes', { keyPath: 'id' });
         if (oldVersion < 4) d.createObjectStore('outdoor', { keyPath: 'id' });
+        if (oldVersion < 5) d.createObjectStore('strength', { keyPath: 'id' });
       },
     });
   }
@@ -99,6 +104,20 @@ export async function getSession(id: string): Promise<Session | undefined> {
 
 export async function deleteSession(id: string): Promise<void> {
   await (await db()).delete('sessions', id);
+}
+
+/** Séances de renforcement faites, de la plus récente à la plus ancienne. */
+export async function listStrength(): Promise<StrengthLog[]> {
+  const all = (await (await db()).getAll('strength')) as StrengthLog[];
+  return all.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
+export async function saveStrength(l: StrengthLog): Promise<void> {
+  await (await db()).put('strength', l);
+}
+
+export async function deleteStrength(id: string): Promise<void> {
+  await (await db()).delete('strength', id);
 }
 
 /** Sorties dehors importées de Strava, de la plus récente à la plus ancienne. */
@@ -221,7 +240,7 @@ export async function recomputePowerHistory(): Promise<{ sessions: number; draft
 /** Sauvegarde complète en JSON. Les identifiants et jetons Strava n'y figurent jamais. */
 export async function exportAll(): Promise<string> {
   const { strava: _omit, lastHrDeviceId: _h, lastSpeedDeviceId: _s, ...settings } = await getSettings();
-  return JSON.stringify({ app: 'home-trainer', version: 1, exportedAt: new Date().toISOString(), settings, sessions: await listSessions(), workouts: await listWorkouts(), routes: await listRoutes() });
+  return JSON.stringify({ app: 'home-trainer', version: 1, exportedAt: new Date().toISOString(), settings, sessions: await listSessions(), workouts: await listWorkouts(), routes: await listRoutes(), strength: await listStrength() });
 }
 
 const BAD_FILE = "Ce fichier n'est pas une sauvegarde valide de l'app Home Trainer.";
@@ -263,7 +282,7 @@ function isWorkout(x: unknown): x is Workout {
 
 /** Importe une sauvegarde. Les séances déjà présentes (même id) sont ignorées. */
 export async function importAll(json: string): Promise<{ added: number; skipped: number }> {
-  let data: { app?: string; version?: number; sessions?: unknown[]; workouts?: unknown[]; routes?: unknown[]; settings?: { hrMax?: number } };
+  let data: { app?: string; version?: number; sessions?: unknown[]; workouts?: unknown[]; routes?: unknown[]; strength?: unknown[]; settings?: { hrMax?: number } };
   try {
     data = JSON.parse(json);
   } catch {
@@ -277,7 +296,7 @@ export async function importAll(json: string): Promise<{ added: number; skipped:
   const current = await getSettings();
   const hrMax = isNum(data.settings?.hrMax) ? data.settings!.hrMax! : current.hrMax;
   const d = await db();
-  const tx = d.transaction(['sessions', 'workouts', 'routes'], 'readwrite');
+  const tx = d.transaction(['sessions', 'workouts', 'routes', 'strength'], 'readwrite');
   const sessions = tx.objectStore('sessions');
   let added = 0, skipped = 0;
   for (const s of data.sessions as Session[]) {
@@ -298,6 +317,8 @@ export async function importAll(json: string): Promise<{ added: number; skipped:
       clean.workout = { ...(typeof s.workout.id === 'string' ? { id: s.workout.id } : {}), name: s.workout.name, ftp: s.workout.ftp, steps: s.workout.steps, results: stepResults(samples, s.workout.steps) };
     }
     if (isSessionRoute(s.route)) clean.route = s.route;
+    if (isNum(s.feeling) && s.feeling >= 1 && s.feeling <= 10) clean.feeling = s.feeling;
+    if (typeof s.comment === 'string' && s.comment.trim()) clean.comment = s.comment;
     if (Array.isArray(s.sensorLog)) {
       const log = (s.sensorLog as unknown[]).filter((e): e is LogEntry => {
         const x = e as LogEntry;
@@ -315,6 +336,14 @@ export async function importAll(json: string): Promise<{ added: number; skipped:
   const routes = tx.objectStore('routes');
   for (const r of (data.routes ?? []) as Route[]) {
     if (!(await routes.get(r.id))) await routes.put(r);
+  }
+  // renforcement : entrées valides seulement, sans écraser celles déjà présentes
+  const strength = tx.objectStore('strength');
+  for (const l of Array.isArray(data.strength) ? data.strength : []) {
+    const x = l as StrengthLog;
+    if (!x || typeof x.id !== 'string' || typeof x.sessionId !== 'string' || ![1, 2, 3].includes(x.level) || !isNum(x.durationS)
+      || typeof x.startedAt !== 'string' || Number.isNaN(Date.parse(x.startedAt))) continue;
+    if (!(await strength.get(x.id))) await strength.put(x);
   }
   await tx.done;
   return { added, skipped };

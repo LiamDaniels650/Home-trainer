@@ -1,5 +1,6 @@
 /** Sorties vélo dehors importées de Strava : seulement ce qu'il faut pour la charge d'entraînement. */
 import { dayKey, trainingLoad } from './metrics';
+import { strengthLoad, type StrengthLog } from './strength';
 
 export interface OutdoorRide {
   /** identifiant de l'activité Strava */
@@ -112,4 +113,9 @@ export function extraDaily(daily: Map<string, number>, extras: ExtraLoad[]): Map
 /** Sortie dehors présentée pour les totaux de la semaine et du mois. */
 export function asTimed(r: OutdoorRide): { startedAt: string; summary: { durationS: number; distanceM: number } } {
   return { startedAt: r.startedAt, summary: { durationS: r.durationS, distanceM: r.distanceM } };
+}
+
+/** Le renforcement compte dans la forme, la fatigue et les objectifs (intensité 0,6). */
+export function strengthExtras(logs: StrengthLog[]): ExtraLoad[] {
+  return logs.map((l) => ({ startedAt: l.startedAt, durationS: l.durationS, load: strengthLoad(l.durationS), intensity: 0.6 }));
 }

@@ -278,3 +278,30 @@ test('réglages : modifications rapprochées, aucune ne se perd', async () => {
   expect(s.goals).toEqual({ sessions: 3, hours: 3, load: 250 });
   expect(s.hrMax).toBe(185);
 });
+
+test('renforcement : enregistrement, liste récente d\'abord, sauvegarde et import', async () => {
+  const l = (id: string, day: number) => ({ id, sessionId: 'renfo-jambes', name: 'Jambes et fessiers', level: 2 as const, startedAt: `2026-12-${day}T18:00:00.000Z`, durationS: 900, completed: true, feeling: 6 });
+  await db.saveStrength(l('a', 10));
+  await db.saveStrength(l('b', 12));
+  expect((await db.listStrength()).map((x) => x.id)).toEqual(['b', 'a']);
+  const json = await db.exportAll();
+  await db._closeForTests();
+  globalThis.indexedDB = new IDBFactory();
+  await db.importAll(json.replace('"sessionId":"renfo-jambes","name":"Jambes et fessiers","level":2,"startedAt":"2026-12-10', '"sessionId":"renfo-jambes","name":"x","level":7,"startedAt":"2026-12-10'));
+  expect((await db.listStrength()).map((x) => x.id)).toEqual(['b']);
+});
+
+test('import : le ressenti et le commentaire sont gardés', async () => {
+  const s = { ...sess('r1', '2026-12-01T10:00:00.000Z'), feeling: 7, comment: 'dur' };
+  await db.importAll(JSON.stringify({ app: 'home-trainer', sessions: [s] }));
+  expect(await db.getSession('r1')).toMatchObject({ feeling: 7, comment: 'dur' });
+});
+
+test('mise à niveau d\'une base v4 : rien n\'est perdu', async () => {
+  const { openDB } = await import('idb');
+  const old = await openDB('home-trainer', 4, { upgrade(d) { d.createObjectStore('sessions', { keyPath: 'id' }); d.createObjectStore('kv'); d.createObjectStore('workouts', { keyPath: 'id' }); d.createObjectStore('routes', { keyPath: 'id' }); d.createObjectStore('outdoor', { keyPath: 'id' }); } });
+  await old.put('sessions', sess('v4', '2026-11-01T10:00:00.000Z'));
+  old.close();
+  expect((await db.listSessions()).map((s) => s.id)).toEqual(['v4']);
+  expect(await db.listStrength()).toEqual([]);
+});
