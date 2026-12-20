@@ -293,3 +293,18 @@ textarea {
 }
 .avatar.outdoor { background: var(--ok); color: #fff; }
 .feeling-line { margin-top: 10px; }
+
+/* renforcement */
+.exo { padding: 10px 0; border-top: 1px solid var(--line); }
+.exo:first-child { border-top: 0; padding-top: 0; }
+.strength-player { padding-top: 4px; }
+.sp-progress { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; margin: 8px 0 18px; }
+.sp-progress div { height: 100%; background: var(--accent); }
+.sp-phase { text-align: center; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); }
+.sp-phase.rest { color: var(--ok); }
+.sp-name { text-align: center; font-size: 26px; font-weight: 700; line-height: 1.15; margin: 6px 0 0; }
+.sp-name small { display: block; font-size: 16px; font-weight: 500; color: var(--ink-2); }
+.sp-time { text-align: center; font-size: 120px; font-weight: 700; line-height: 1; margin: 8px 0; color: var(--ink); }
+.sp-time.rest { color: var(--ok); }
+.sp-cue { text-align: center; font-size: 17px; font-weight: 600; }
+.sp-how { text-align: center; margin-top: 6px; }

@@ -13,6 +13,7 @@ import { Back, Stat } from './kit';
 import { Icon } from './Icon';
 import { useState } from 'preact/hooks';
 import { RouteSection } from './Routes';
+import { StrengthSection } from './Strength';
 
 export async function findWorkout(id: string): Promise<Workout | undefined> {
   return PRESETS.find((w) => w.id === id) ?? (await db.listWorkouts()).find((w) => w.id === id);
@@ -30,7 +31,7 @@ function Card({ w }: { w: Workout }) {
   );
 }
 
-let lastView: 'guidees' | 'routes' = 'guidees';
+let lastView: 'guidees' | 'routes' | 'renfo' = 'guidees';
 
 export function WorkoutList() {
   const [mine] = useAsync(() => db.listWorkouts());
@@ -40,8 +41,9 @@ export function WorkoutList() {
     <div>
       <h1>Séances</h1>
       <div class="segmented" role="tablist">
-        <button role="tab" aria-selected={view === 'guidees'} class={view === 'guidees' ? 'on' : ''} onClick={() => show('guidees')}>Séances guidées</button>
+        <button role="tab" aria-selected={view === 'guidees'} class={view === 'guidees' ? 'on' : ''} onClick={() => show('guidees')}>Vélo</button>
         <button role="tab" aria-selected={view === 'routes'} class={view === 'routes' ? 'on' : ''} onClick={() => show('routes')}>Routes</button>
+        <button role="tab" aria-selected={view === 'renfo'} class={view === 'renfo' ? 'on' : ''} onClick={() => show('renfo')}>Renfo</button>
       </div>
       {view === 'guidees' ? (
         <>
@@ -52,7 +54,7 @@ export function WorkoutList() {
           <h2>Prêtes à l'emploi</h2>
           {PRESETS.map((w) => <Card w={w} />)}
         </>
-      ) : <RouteSection />}
+      ) : view === 'routes' ? <RouteSection /> : <StrengthSection />}
     </div>
   );
 }

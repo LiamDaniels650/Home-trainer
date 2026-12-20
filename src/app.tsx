@@ -15,6 +15,7 @@ import * as db from './io/db';
 import { handleOAuthRedirect } from './io/strava';
 import { Icon } from './ui/Icon';
 import { Ride } from './ui/Ride';
+import { StrengthDetail, StrengthPlayer } from './ui/Strength';
 
 export function navigate(path: string): void {
   location.hash = '#' + path;
@@ -37,7 +38,7 @@ export function useRoute(): string {
 /** Onglets : chemin, libellé, icône, autres chemins qui allument l'onglet. */
 const TABS: [string, string, string, string[]][] = [
   ['/', 'Accueil', 'home', []],
-  ['/seances', 'Séances', 'target-arrow', ['/routes']],
+  ['/seances', 'Séances', 'target-arrow', ['/routes', '/renfo']],
   ['/connexion', 'Rouler', 'bike', ['/seance', '/etalonnage', '/diagnostic']],
   ['/historique', 'Activités', 'list-details', []],
   ['/progression', 'Profil', 'chart-line', ['/parametres']],
@@ -63,6 +64,15 @@ function Screen({ path, notice }: { path: string; notice: string }) {
   if (path.startsWith('/seances/modifier/')) return <WorkoutEditor key={path} editId={decodeURIComponent(path.slice(18))} />;
   if (path.startsWith('/routes/')) return <RouteDetail id={decodeURIComponent(path.slice(8))} />;
   if (path.startsWith('/seances/')) return <WorkoutDetail id={decodeURIComponent(path.slice(9))} />;
+  if (path.startsWith('/renfo/')) {
+    const [rest, q] = path.slice(7).split('?');
+    const [id, go] = rest.split('/');
+    if (go === 'go') {
+      const n = Number(new URLSearchParams(q ?? '').get('n'));
+      return <StrengthPlayer key={path} id={decodeURIComponent(id)} level={(n === 2 || n === 3 ? n : 1) as 1 | 2 | 3} />;
+    }
+    return <StrengthDetail key={path} id={decodeURIComponent(id)} />;
+  }
   if (path === '/etalonnage') return <Rolldown />;
   if (path === '/diagnostic') return <Diagnostic />;
   if (path === '/parametres') return <SettingsScreen notice={notice} />;
@@ -98,7 +108,7 @@ export function App() {
   const [ready, notice] = useStravaRedirect();
   const path = useRoute();
   if (!ready) return <main><p class="muted">Connexion à Strava…</p></main>;
-  const inRide = path === '/seance';
+  const inRide = path === '/seance' || /^\/renfo\/[^/]+\/go/.test(path);
   return (
     <div class="app">
       <main class={inRide ? 'no-tabs' : ''}><Screen path={path} notice={notice} /></main>
