@@ -344,3 +344,56 @@ textarea {
 .mb .num { font-size: 9px; color: var(--ink-2); }
 .mb-track { flex: 1; width: 100%; display: flex; align-items: flex-end; }
 .mb-fill { width: 100%; background: var(--power); border-radius: 3px 3px 0 0; }
+
+/* ── Écran de séance : cockpit sombre, la puissance en héros, couleur de la zone ── */
+:root.cockpit {
+  --page: #10141a; --surface: #181d24; --surface-2: #222831; --line: #2b323c;
+  --ink: #f2f4f7; --ink-2: #a9b1bc; --ink-3: #7a838f;
+  --accent: #ff7a33; --accent-press: #ff9257; --accent-soft: #3a2518;
+  --speed: #5fb4ff; --hr: #ff6b9d; --power: #ff8c42; --ok: #5ad17a; --warn: #ffc53d; --bad: #ff6b6b;
+  --p1: #8b95a3; --p2: #4dabf7; --p3: #51cf66; --p4: #ffd43b; --p5: #ff922b; --p6: #ff6b6b; --p7: #cc5de8;
+  color-scheme: dark;
+}
+:root.cockpit body { background: var(--page); }
+.ride-hero { text-align: center; padding: 10px 0 16px; }
+.ride-hero .l { font-size: 15px; font-weight: 500; color: var(--ink-2); }
+.ride-hero .v {
+  font-family: var(--num); font-weight: 700; font-size: 128px; line-height: .9; letter-spacing: -3px;
+  font-variant-numeric: tabular-nums; color: var(--zc); transition: color .4s;
+}
+.ride-hero .v small { font-family: var(--num); font-size: 34px; letter-spacing: 0; color: var(--ink-2); margin-left: 6px; font-weight: 600; }
+.zone-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; max-width: 300px; margin: 12px auto 6px; }
+.zone-strip i { height: 8px; border-radius: 4px; background: var(--c); opacity: .22; transition: opacity .3s, transform .3s; }
+.zone-strip i.on { opacity: 1; transform: scaleY(1.6); }
+.zone-name { font-size: 15px; font-weight: 600; color: var(--zc); }
+.ride .metrics { border-radius: 14px; overflow: hidden; margin: 0 0 12px; border: 1px solid var(--line); }
+.ride .metrics > .stat.big .v { font-size: 38px; }
+.ride .card { border-radius: 14px; margin: 0 0 10px; }
+.ride-time { font-size: 34px; }
+.ride-actions button { border-radius: 14px; }
+
+/* ── Typographie : titres en Barlow condensé, hiérarchie plus marquée ── */
+h1 { font-family: var(--num); font-size: 32px; font-weight: 700; letter-spacing: -0.005em; }
+h2 { font-family: var(--num); font-size: 21px; font-weight: 700; margin: 26px 0 10px; }
+.card-title, .card > b:first-child { font-size: 17px; font-weight: 700; }
+.activity-title { font-family: var(--num); font-size: 22px; font-weight: 700; letter-spacing: -0.005em; }
+.list-title { font-weight: 600; }
+.stat .v { font-weight: 700; }
+
+/* ── Carte du jour : bandeau façon borne de col, couleur = intensité de la séance conseillée ── */
+.card.today { border-top: 0; padding-top: 0; overflow: hidden; }
+.band-repos { --band: #495057; } .band-recup { --band: #5c6670; } .band-endu { --band: #1864ab; }
+.band-tempo { --band: #2b8a3e; } .band-seuil { --band: #c2410c; } .band-vo2 { --band: #c92a2a; }
+.borne-cap {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  margin: 0 -16px 2px; padding: 11px 16px; background: var(--band); color: #fff; font-size: 15px; font-weight: 700;
+}
+.borne-cap a { color: #fff; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.cap-goal { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-weight: 600; }
+.coach-part .activity-title { font-size: 28px; line-height: 1.05; }
+.today-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 15px; font-weight: 600; }
+.morning { flex-direction: column; align-items: stretch; gap: 6px; margin: 12px 0 4px; }
+.morning .segmented button { padding: 8px 0; font-size: 15px; }
+.hello { margin-bottom: 10px; }
+:root.cockpit button.danger { background: #d63a3a; border-color: #d63a3a; }
+.coach-part + .coach-part .activity-title { font-size: 22px; }

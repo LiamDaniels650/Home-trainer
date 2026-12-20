@@ -158,7 +158,7 @@ function OptionList({ options, current, onPick }: { options: BikeOption[]; curre
 }
 
 /** Partie renfo : séance conseillée (ou choisie), durée, Lancer. */
-function RenfoPart({ input, compact }: { input: CoachInput; compact?: boolean }) {
+function RenfoPart({ input, compact, primary }: { input: CoachInput; compact?: boolean; primary?: boolean }) {
   const r = recommendRenfo(input, new Date());
   const [chosen, setChosen] = useState<string | null>(null);
   const [minutes, setMinutes] = useState(15);
@@ -173,7 +173,7 @@ function RenfoPart({ input, compact }: { input: CoachInput; compact?: boolean })
       <a class="activity-title" style="display:block;margin:2px 0 4px;color:inherit" href={`#/renfo/${id}?min=${minutes}`}>{s.name}</a>
       <div class="small muted">{r.doneToday && !chosen ? 'Renfo fait aujourd\'hui, bravo.' : chosen && chosen !== r.sessionId ? s.description : r.reason}</div>
       <Chips label="Durée du renfo" values={STRENGTH_DURATIONS} value={minutes} onChange={setMinutes} />
-      <button class={(r.doneToday && !chosen ? '' : 'primary ') + 'block'} style="margin-top:6px" onClick={() => launchRenfo(id, level, minutes)}><Icon name="player-play" size={18} /> Lancer {minutes} min</button>
+      <button class={(primary && !(r.doneToday && !chosen) ? 'primary ' : '') + 'block'} style="margin-top:6px" onClick={() => launchRenfo(id, level, minutes)}><Icon name="player-play" size={18} /> Lancer {minutes} min</button>
       {compact
         ? <a class="small" style="display:block;margin-top:10px" href="#/coach">Autre séance</a>
         : (
@@ -198,7 +198,7 @@ const FORMS: [DayForm, string][] = [['bien', 'Bien'], ['moyen', 'Moyen'], ['fati
 function MorningForm({ value, onChange }: { value?: DayForm; onChange: () => void }) {
   return (
     <div class="morning">
-      <span class="small">{value ? 'Ta forme ce matin' : 'Comment tu te sens ce matin ?'}</span>
+      <span class="small muted">{value ? 'Ta forme ce matin' : 'Comment tu te sens ce matin ?'}</span>
       <div class="segmented" role="radiogroup" aria-label="Forme du matin">
         {FORMS.map(([v, label]) => (
           <button role="radio" aria-checked={value === v} class={value === v ? 'on' : ''} onClick={async () => {
@@ -211,15 +211,37 @@ function MorningForm({ value, onChange }: { value?: DayForm; onChange: () => voi
   );
 }
 
+/** Couleur du bandeau de la carte du jour : l'intensité de la séance conseillée, comme sur une borne de col. */
+function bandOf(type: BikeType | null): string {
+  if (type == null) return 'repos';
+  if (type === 'recup') return 'recup';
+  if (type === 'endurance' || type === 'longue') return 'endu';
+  if (type === 'sweetspot' || type === 'tempo-long') return 'tempo';
+  if (type === 'seuil' || type === 'force' || type === 'sursous') return 'seuil';
+  return 'vo2';
+}
+
 export function TodayCoachCard({ input, compact, onChange }: { input: CoachInput; compact?: boolean; onChange: () => void }) {
-  const cd = goalCountdown(input, new Date());
+  const now = new Date();
+  const cd = goalCountdown(input, now);
+  const rb = recommendBike(input, now);
+  const bikeFree = rb.type == null || rb.doneToday || rb.away;
   return (
-    <div class="card today">
-      <div class="row"><span class="card-title" style="margin:0">{compact ? 'Ton coach, aujourd\'hui' : 'Aujourd\'hui'}</span>{compact && <a class="small" href="#/coach">Mon plan</a>}</div>
-      {cd && <div class="countdown small"><Icon name="flag" size={14} /> {cd.days === 0 ? `Jour J : ${cd.name}` : `J-${cd.days} : ${cd.name}`}</div>}
+    <div class={'card today band-' + bandOf(rb.doneToday ? null : rb.type)}>
+      <div class="borne-cap">
+        <span class="cap-day">{(() => { const d = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }); return d[0].toUpperCase() + d.slice(1); })()}</span>
+        {cd ? <span class="cap-goal"><Icon name="flag" size={14} /> {cd.days === 0 ? `Jour J, ${cd.name}` : `J-${cd.days}, ${cd.name}`}</span>
+          : compact ? <a href="#/coach">Mon plan</a> : null}
+      </div>
       <MorningForm value={input.form} onChange={onChange} />
       <BikePart input={input} compact={compact} />
-      <RenfoPart input={input} compact={compact} />
+      <RenfoPart input={input} compact={compact} primary={bikeFree} />
+      {compact && (
+        <div class="today-foot">
+          {cd && <a href="#/coach">Mon plan</a>}
+          <a href="#/connexion">Séance libre ou route</a>
+        </div>
+      )}
     </div>
   );
 }

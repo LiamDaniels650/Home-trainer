@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { navigate } from '../app';
-import { hrZone, ZONE_NAMES } from '../core/zones';
+import { hrZone, powerZone, POWER_ZONE_NAMES, ZONE_NAMES } from '../core/zones';
 import * as db from '../io/db';
 import { fmtDuration, fmtKm, fmtNum } from './format';
 import { useAsync } from './hooks';
@@ -95,10 +95,16 @@ export function Ride() {
     if (!ride) { navigate('/'); return; }
     return ride.subscribe(() => force((n) => n + 1));
   }, [ride]);
+  // écran de séance toujours sombre : lisible de loin, moins d'éblouissement, moins de batterie
+  useEffect(() => {
+    document.documentElement.classList.add('cockpit');
+    return () => document.documentElement.classList.remove('cockpit');
+  }, []);
   if (!ride) return null;
   const v = ride.view();
   const zone = v.hr != null && settings ? hrZone(v.hr, settings.hrMax) : null;
   const status = v.paused ? 'En pause' : v.autoPaused ? 'Pause auto (roue arrêtée)' : null;
+  const pz = v.power > 0 ? powerZone(v.power, v.ftp) : null;
 
   const sensorChip = (label: string, st: string) => (
     <span class="chip"><span class={'dot ' + st} />{label}</span>
@@ -125,13 +131,20 @@ export function Ride() {
           onSetLevel={(n) => { unlockAudio(); ride.setLevel(n); }} />
       )}
       {ride.recorder.workout && <WorkoutPanel v={v} steps={ride.recorder.workout.steps} name={ride.recorder.workout.name} />}
-      <div class="ride-big">
-        <div class="v">{fmtNum(v.speed)}</div><div class="l">km/h</div>
-        {v.cadence != null && <div class="cad"><b class="num">{v.cadence}</b> tr/min</div>}
+      <div class="ride-hero" style={`--zc:${pz != null ? `var(--p${pz + 1})` : 'var(--ink-3)'}`}>
+        <div class="l">Puissance estimée</div>
+        <div class="v">{v.power}<small>W</small></div>
+        <div class="zone-strip" aria-label={pz != null ? POWER_ZONE_NAMES[pz] : 'Roue arrêtée'}>
+          {POWER_ZONE_NAMES.map((_, i) => <i class={i === pz ? 'on' : ''} style={`--c:var(--p${i + 1})`} />)}
+        </div>
+        <div class="zone-name">{pz != null ? POWER_ZONE_NAMES[pz] : 'Roue arrêtée'}</div>
       </div>
       <div class="metrics">
+        <div class="stat big">
+          <div class="v" style="color:var(--speed)">{fmtNum(v.speed)}<small>km/h</small></div>
+          <div class="l">{v.cadence != null ? `Vitesse, ${v.cadence} tr/min` : 'Vitesse'}</div>
+        </div>
         <div class="stat big"><div class="v">{fmtKm(v.distanceM)}<small>km</small></div><div class="l">Distance</div></div>
-        <div class="stat big"><div class="v" style="color:var(--power)">{v.power}<small>W</small></div><div class="l">Puissance estimée</div></div>
         <div class="stat big">
           <div class="v" style={`color:${zone != null ? `var(--z${zone + 1})` : 'var(--hr)'}`}>{v.hr ?? '–'}{v.hr != null && <small>bpm</small>}</div>
           <div class="l" style={v.hrContactLost ? 'color:var(--warn)' : ''}>{v.hrContactLost ? 'Contact perdu : humidifie les électrodes' : zone != null ? ZONE_NAMES[zone] : v.hrState === 'deconnecte' ? 'Cardio non connectée' : 'Fréquence cardiaque'}</div>

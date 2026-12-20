@@ -41,7 +41,7 @@ export function Home() {
 
   return (
     <div>
-      <h1>{hello}</h1>
+      <h1 class="hello">{hello}</h1>
       {notice != null && (
         <div class="banner" role="button" onClick={() => { powerNotice = null; setNotice(null); }}>
           <b>Puissance plus précise</b>
@@ -89,7 +89,7 @@ export function Home() {
           </div>
           {error && <p class="small" style="color:var(--bad)">{error}</p>}
         </div>
-      ) : (
+      ) : data.coach ? null : (
         <div class="card start">
           <div>
             <span class="card-title">Prêt à rouler ?</span>
