@@ -319,3 +319,11 @@ textarea {
 .day-dot.aujourdhui { border-color: var(--accent); background: var(--accent-soft); }
 .day-dot.repos { border-style: dashed; }
 .strong { font-weight: 700; }
+/* Coach personnalisé */
+.coach-part { padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--line); }
+.today > .row + .coach-part { border-top: 0; margin-top: 4px; padding-top: 4px; }
+.dur-chips { margin: 10px 0 0; }
+.dur-chips button { padding: 8px 0; font-size: 14px; min-width: 0; }
+.option-row { display: flex; width: 100%; gap: 10px; align-items: center; margin: 0; padding: 10px 4px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--ink); font-size: 15px; }
+.option-row.on { background: var(--accent-soft); }
+.option-row .badge { white-space: nowrap; }

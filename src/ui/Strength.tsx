@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { navigate } from '../app';
 import { feelingLabel } from '../core/review';
-import { LEVELS, STRENGTH_SESSIONS, buildBlocks, exercise, suggestLevel, totalS, type Level, type StrengthLog, type StrengthSession } from '../core/strength';
+import { LEVELS, STRENGTH_DURATIONS, STRENGTH_SESSIONS, buildBlocks, buildBlocksFor, exercise, suggestLevel, totalS, type Level, type StrengthLog, type StrengthSession } from '../core/strength';
 import { StrengthRun } from '../core/strengthRun';
 import * as db from '../io/db';
 import { speak, stopSpeech, unlockSpeech } from '../io/speech';
@@ -22,7 +22,7 @@ export function StrengthSection() {
   if (!logs) return null;
   return (
     <>
-      <p class="small muted">Sans matériel, de 6 à 30 minutes selon le niveau. Le minuteur et la voix te guident : pas besoin de toucher le téléphone.</p>
+      <p class="small muted">Sans matériel, de 10 à 30 minutes, à la durée que tu choisis. Le minuteur et la voix te guident : pas besoin de toucher le téléphone.</p>
       {STRENGTH_SESSIONS.map((s) => {
         const lvl = suggestLevel(s.id, logs);
         const n = logs.filter((l) => l.sessionId === s.id).length;
@@ -38,15 +38,18 @@ export function StrengthSection() {
   );
 }
 
-export function StrengthDetail({ id }: { id: string }) {
+export function StrengthDetail({ id, minutes: initialMin }: { id: string; minutes?: number }) {
   const s = find(id);
   const [logs] = useAsync(() => db.listStrength(), [id]);
   const [level, setLevel] = useState<Level | null>(null);
+  const [minutes, setMinutes] = useState<number | undefined>(initialMin);
   if (!s) return <div><Back href="#/seances" label="Séances" /><h1>Séance introuvable</h1></div>;
   if (!logs) return null;
   const suggested = suggestLevel(s.id, logs);
   const lvl = level ?? suggested;
-  const blocks = buildBlocks(s, lvl);
+  const blocks = buildBlocksFor(s, lvl, minutes);
+  const rounds = Math.max(...blocks.map((b) => b.round));
+  const exCount = new Set(blocks.map((b) => b.exId)).size;
   const stretch = s.exercises.every((e) => exercise(e).stretch);
   const mine = logs.filter((l) => l.sessionId === s.id);
   return (
@@ -63,22 +66,30 @@ export function StrengthDetail({ id }: { id: string }) {
             ))}
           </div>
           <div class="small muted">
-            {LEVELS[lvl].rounds} tours, {LEVELS[lvl].workS} s d'effort et {LEVELS[lvl].restS} s de repos.
+            {LEVELS[lvl].workS} s d'effort et {LEVELS[lvl].restS} s de repos.
             {lvl === suggested ? (mine.length ? ' Niveau proposé d\'après ton dernier ressenti.' : ' Commence ici, le niveau montera quand ce sera facile.') : ` Niveau proposé : ${suggested}.`}
           </div>
         </div>
       )}
       <div class="card">
+        <span class="card-title">Durée</span>
+        <div class="segmented" role="radiogroup">
+          <button role="radio" aria-checked={!minutes} class={!minutes ? 'on' : ''} onClick={() => setMinutes(undefined)}>Normale</button>
+          {STRENGTH_DURATIONS.map((m) => (
+            <button role="radio" aria-checked={minutes === m} class={minutes === m ? 'on' : ''} onClick={() => setMinutes(m)}>{m} min</button>
+          ))}
+        </div>
         <div class="activity-stats">
           <Stat label="Durée" value={fmtHM(totalS(blocks))} />
-          <Stat label="Exercices" value={s.exercises.length} />
-          {!stretch && <Stat label="Tours" value={LEVELS[lvl].rounds} />}
+          <Stat label="Exercices" value={exCount} />
+          {!stretch && <Stat label="Tours" value={rounds} />}
         </div>
+        {minutes && <div class="small muted" style="margin-top:8px">Même effort et même repos : seul le nombre de tours change.</div>}
       </div>
       <button class="primary block big-cta" onClick={async () => {
         unlockSpeech();
         await keepAwake();
-        navigate(`/renfo/${s.id}/go?n=${lvl}`);
+        navigate(`/renfo/${s.id}/go?n=${lvl}${minutes ? `&min=${minutes}` : ''}`);
       }}><Icon name="player-play" size={20} /> Commencer</button>
       <h2>Exercices</h2>
       <div class="card">
@@ -112,10 +123,10 @@ export function StrengthDetail({ id }: { id: string }) {
 }
 
 /** Lecteur : minuteur, voix, pause, passer ; ressenti à la fin. */
-export function StrengthPlayer({ id, level }: { id: string; level: Level }) {
+export function StrengthPlayer({ id, level, minutes }: { id: string; level: Level; minutes?: number }) {
   const s = find(id);
   const [settings] = useAsync(() => db.getSettings());
-  const blocks = useMemo(() => (s ? buildBlocks(s, level) : []), [id, level]);
+  const blocks = useMemo(() => (s ? buildBlocksFor(s, level, minutes) : []), [id, level]);
   const run = useRef<StrengthRun | null>(null);
   const startedAt = useRef(new Date().toISOString());
   const [now, setNow] = useState(Date.now());

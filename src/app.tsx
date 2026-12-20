@@ -70,9 +70,9 @@ function Screen({ path, notice }: { path: string; notice: string }) {
     const [id, go] = rest.split('/');
     if (go === 'go') {
       const n = Number(new URLSearchParams(q ?? '').get('n'));
-      return <StrengthPlayer key={path} id={decodeURIComponent(id)} level={(n === 2 || n === 3 ? n : 1) as 1 | 2 | 3} />;
+      return <StrengthPlayer key={path} id={decodeURIComponent(id)} level={(n === 2 || n === 3 ? n : 1) as 1 | 2 | 3} minutes={minParam(q)} />;
     }
-    return <StrengthDetail key={path} id={decodeURIComponent(id)} />;
+    return <StrengthDetail key={path} id={decodeURIComponent(id)} minutes={minParam(q)} />;
   }
   if (path === '/coach') return <Coach />;
   if (path === '/etalonnage') return <Rolldown />;
@@ -126,4 +126,10 @@ export function App() {
       )}
     </div>
   );
+}
+
+/** Durée de renfo choisie (`?min=15`), si elle fait partie des durées proposées. */
+function minParam(q?: string): number | undefined {
+  const m = Number(new URLSearchParams(q ?? '').get('min'));
+  return [10, 15, 20, 30].includes(m) ? m : undefined;
 }

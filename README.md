@@ -98,19 +98,26 @@ Si l'envoi échoue, utilise **Exporter .tcx** puis importe le fichier sur strava
 
 ## Ton coach
 
-Accueil → « Activer ton coach » (ou la carte « Ton coach, aujourd'hui »). Choisis tes jours (4 par défaut :
-mardi, jeudi, samedi, dimanche). Chaque semaine : une séance de **qualité** (seuil, sweet spot ou VO2 max, test de
-FTP toutes les 6 semaines environ), du **renforcement**, de l'**endurance** et une **sortie longue** (une sortie
-dehors compte). Trois semaines de progression, puis une semaine allégée.
+Accueil → « Activer ton coach ». Choisis tes jours (4 par défaut : mardi, jeudi, samedi, dimanche). La toute première
+séance est une **calibration** : le test de FTP en rampe, qui fixe les cibles de toutes les séances.
 
-Chaque jour la séance s'adapte : repos si la fatigue est trop forte, endurance si tu as fait un effort intense la
-veille, tempo si ton dernier ressenti était de 9/10 ou plus. Une séance manquée n'est pas à rattraper.
-Le lundi et le mardi, un bilan de la semaine passée s'affiche.
+Chaque semaine contient quatre choses : une **séance clé montée** (seuil, force à basse cadence, sur-sous, VO2 max),
+une **séance clé plat** (sweet spot, tempo long, accélérations), une **sortie longue** et un **renforcement**. Une
+sortie dehors compte (longue si elle dure 1 h 30 ou plus, montée si elle était intense). Trois semaines de progression,
+puis une semaine allégée.
+
+Chaque jour, l'accueil propose une partie **Vélo** et une partie **Renfo** : la séance conseillée et pourquoi
+(d'après ce qui reste dans la semaine, ta fatigue, tes efforts récents et ton ressenti), la **durée** à choisir au
+moment de lancer (vélo 30 min à 2 h, renfo 10 à 30 min) et le bouton Lancer. Raccourcir enlève des répétitions,
+jamais de l'intensité. « Autre séance » montre tout ce qui est possible, marqué Conseillé, Possible ou Déconseillé.
+
+Écran Coach → « Je ne peux pas m'entraîner » : ajoute tes absences (du … au …). Ces jours-là, rien n'est prévu ni
+compté comme manqué, et la semaine s'adapte. Le lundi et le mardi, un bilan de la semaine passée s'affiche.
 
 ## Renforcement sans matériel
 
 Séances → Renfo : six séances pour le cycliste (gainage, jambes et fessiers, dos et posture, complet, express,
-mobilité). Trois niveaux ; le minuteur et la voix annoncent chaque exercice, le repos et le compte à rebours.
+mobilité). Trois niveaux, et une durée au choix (10, 15, 20 ou 30 min) ; le minuteur et la voix annoncent chaque exercice, le repos et le compte à rebours.
 Après la séance, ton ressenti règle le niveau suivant (5/10 ou moins : on monte, 9/10 ou plus : on baisse).
 Le renforcement compte dans ta forme, ta fatigue et tes objectifs.
 
