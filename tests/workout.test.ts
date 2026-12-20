@@ -97,3 +97,15 @@ describe('manette conseillée pendant une séance guidée', () => {
     expect(workoutLevel(20, 8, vref, false)).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('test en rampe', () => {
+  const ramp = PRESETS.find((p) => p.id === 'preset-ftp-ramp')!;
+  test('échauffement progressif et 2 accélérations de 10 s avant la rampe', () => {
+    const firstRamp = ramp.steps.findIndex((s) => s.durationS === 60 && s.pct === 50 && s.kind === 'work');
+    const before = ramp.steps.slice(0, firstRamp);
+    expect(before.reduce((a, s) => a + s.durationS, 0)).toBe(12 * 60);
+    expect(before.filter((s) => s.durationS === 10 && s.pct === 120)).toHaveLength(2);
+    expect(before.filter((s) => s.kind === 'warmup').map((s) => s.pct)).toEqual([45, 55, 65, 75]);
+    expect(ramp.steps.slice(firstRamp, firstRamp + 11).map((s) => s.pct)).toEqual([50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150]);
+  });
+});

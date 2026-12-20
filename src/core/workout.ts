@@ -82,7 +82,10 @@ export const PRESETS: Workout[] = [
   { id: 'preset-vo2', builtin: true, name: 'VO2 max 5 × 3 min', steps: [
     st(10, 'warmup', 55), ...expandRepeat(st(3, 'work', 115), st(3, 'rest', 50), 5), st(7, 'cooldown', 50)] },
   { id: 'preset-ftp-ramp', builtin: true, name: 'Test de FTP (rampe)', steps: [
-    st(5, 'warmup', 45),
+    // échauffement de 12 min : progressif, puis 2 accélérations de 10 s pour réveiller les jambes
+    st(5, 'warmup', 45), st(1, 'warmup', 55), st(1, 'warmup', 65), st(1, 'warmup', 75),
+    { durationS: 10, kind: 'work', pct: 120 }, { durationS: 50, kind: 'rest', pct: 50 },
+    { durationS: 10, kind: 'work', pct: 120 }, { durationS: 170, kind: 'rest', pct: 50 },
     // +10 % de FTP par minute : on s'arrête quand on ne peut plus tenir ; FTP = 75 % de la meilleure minute
     ...Array.from({ length: 11 }, (_, i) => st(1, 'work', 50 + 10 * i)),
     st(5, 'cooldown', 40)] },

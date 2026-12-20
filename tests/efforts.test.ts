@@ -46,3 +46,7 @@ test('le complément d\'endurance (65 %) n\'est pas un effort', () => {
   const s = guided({ steps: [st(10, 'warmup', 55), st(12, 'work', 97), st(4, 'rest', 55), st(12, 'work', 97), st(17, 'work', 65), st(5, 'cooldown', 50)] });
   expect(effortsOf(s).map((e) => e.index)).toEqual([1, 3]);
 });
+
+test('test en rampe : pas de bilan d\'efforts (on s\'arrête quand on ne tient plus)', () => {
+  expect(effortsOf(guided({ id: 'preset-ftp-ramp', steps: [st(1, 'work', 100), st(1, 'work', 110)] }))).toEqual([]);
+});

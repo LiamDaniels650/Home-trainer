@@ -19,7 +19,7 @@ export interface Effort {
 /** Étapes d'effort de la séance avec leur résultat ; vide si la séance n'a pas de résultats. */
 export function effortsOf(s: Session): Effort[] {
   const w = s.workout;
-  if (!w || !w.results?.length) return [];
+  if (!w || !w.results?.length || w.id === 'preset-ftp-ramp') return [];
   const out: Effort[] = [];
   w.steps.forEach((step, i) => {
     if (step.kind !== 'work' || step.pct <= 75) return; // le complément d'endurance n'est pas un effort

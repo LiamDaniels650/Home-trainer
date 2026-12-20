@@ -67,7 +67,7 @@ test("efficacité cardio : séances d'endurance seulement, de la plus ancienne �
 test('séance prête à l\'emploi : test de FTP en rampe', () => {
   const w = PRESETS.find((p) => p.id === 'preset-ftp-ramp')!;
   expect(w.name).toMatch(/FTP/);
-  const ramp = w.steps.filter((s) => s.kind === 'work');
+  const ramp = w.steps.filter((s) => s.kind === 'work' && s.durationS >= 60); // les accélérations de 10 s font partie de l'échauffement
   expect(ramp.every((s) => s.durationS === 60)).toBe(true);
   expect(ramp[0].pct).toBe(50);
   expect(ramp.at(-1)!.pct).toBe(150);
