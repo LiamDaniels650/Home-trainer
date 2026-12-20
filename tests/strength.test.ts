@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { EXERCISES, LEVELS, STRENGTH_SESSIONS, blockAt, buildBlocks, strengthLoad, suggestLevel, totalS, type StrengthLog, type StrengthSession } from '../src/core/strength';
+import { EXERCISES, LEVELS, STRENGTH_DURATIONS, STRENGTH_SESSIONS, blockAt, buildBlocks, buildBlocksFor, strengthLoad, suggestLevel, totalS, type StrengthLog, type StrengthSession } from '../src/core/strength';
 
 const two: StrengthSession = { id: 't', name: 'T', description: '', exercises: ['squat', 'fente-arriere'] };
 
@@ -53,3 +53,32 @@ describe('niveau proposé', () => {
 });
 
 test('charge', () => expect(strengthLoad(1800)).toBe(18));
+
+describe('renfo à la durée choisie', () => {
+  test('total dans la durée et au moins 60 % de celle-ci, pour chaque séance, niveau et durée', () => {
+    for (const s of STRENGTH_SESSIONS) for (const lvl of [1, 2, 3] as const) for (const m of STRENGTH_DURATIONS) {
+      const t = totalS(buildBlocksFor(s, lvl, m));
+      expect(t, `${s.id} n${lvl} ${m}`).toBeLessThanOrEqual(m * 60);
+      expect(t, `${s.id} n${lvl} ${m}`).toBeGreaterThanOrEqual(0.6 * m * 60);
+    }
+  });
+  test('séance trop longue pour la durée : on garde les premiers exercices', () => {
+    const big: StrengthSession = { id: 'x', name: 'X', description: '', exercises: ['planche', 'pont-fessier', 'squat', 'pompes', 'superman', 'dead-bug', 'chaise', 'mollets', 'montees-genoux', 'fente-arriere'] };
+    const b = buildBlocksFor(big, 3, 10);
+    const ids = [...new Set(b.filter((x) => x.kind === 'work').map((x) => x.exId))];
+    expect(ids[0]).toBe('planche');
+    expect(ids[1]).toBe('pont-fessier');
+    expect(ids).not.toContain('fente-arriere');
+    expect(totalS(b)).toBeLessThanOrEqual(600);
+  });
+  test('au plus 6 tours ; un tour partiel reprend les premiers exercices', () => {
+    const exp = STRENGTH_SESSIONS.find((s) => s.id === 'renfo-express')!;
+    expect(Math.max(...buildBlocksFor(exp, 1, 30).map((b) => b.round))).toBe(6);
+    const short = buildBlocksFor(exp, 3, 10).filter((b) => b.kind === 'work');
+    expect(short.filter((b) => b.round === 3).map((b) => b.exId)).toEqual(['squat']);
+  });
+  test('sans durée : déroulé du niveau', () => {
+    const exp = STRENGTH_SESSIONS.find((s) => s.id === 'renfo-express')!;
+    expect(buildBlocksFor(exp, 2)).toEqual(buildBlocks(exp, 2));
+  });
+});

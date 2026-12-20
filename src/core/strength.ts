@@ -65,13 +65,10 @@ export interface Block {
 
 export const exercise = (id: string): Exercise => EXERCISES.find((e) => e.id === id)!;
 
-/** Déroulé complet : tours, côtés, repos entre deux efforts (le repos porte l'exercice suivant). */
-export function buildBlocks(s: StrengthSession, level: Level): Block[] {
-  const stretchOnly = s.exercises.every((id) => exercise(id).stretch);
-  const { workS, restS, rounds } = stretchOnly ? { workS: STRETCH_S, restS: 0, rounds: 1 } : LEVELS[level];
+function blocksWith(exIds: string[], workS: number, restS: number, rounds: number): Block[] {
   const work: Block[] = [];
   for (let round = 1; round <= rounds; round++) {
-    for (const id of s.exercises) {
+    for (const id of exIds) {
       const sides: (Block['side'])[] = exercise(id).unilateral ? ['gauche', 'droite'] : [undefined];
       for (const side of sides) work.push({ kind: 'work', exId: id, durationS: workS, round, ...(side ? { side } : {}) });
     }
@@ -81,6 +78,46 @@ export function buildBlocks(s: StrengthSession, level: Level): Block[] {
     if (i > 0 && restS > 0) out.push({ kind: 'rest', exId: b.exId, durationS: restS, round: b.round, ...(b.side ? { side: b.side } : {}) });
     out.push(b);
   });
+  return out;
+}
+
+function params(s: StrengthSession, level: Level) {
+  return s.exercises.every((id) => exercise(id).stretch) ? { workS: STRETCH_S, restS: 0, rounds: 1 } : LEVELS[level];
+}
+
+/** Déroulé complet : tours, côtés, repos entre deux efforts (le repos porte l'exercice suivant). */
+export function buildBlocks(s: StrengthSession, level: Level): Block[] {
+  const { workS, restS, rounds } = params(s, level);
+  return blocksWith(s.exercises, workS, restS, rounds);
+}
+
+export const STRENGTH_DURATIONS = [10, 15, 20, 30];
+const MAX_ROUNDS = 6;
+
+/**
+ * Déroulé qui tient dans `minutes` : même effort et même repos que le niveau, autant de tours que possible (1 à 6) puis un tour partiel ;
+ * si un tour complet est trop long, on garde les premiers exercices (gainage et fessiers sont listés en premier).
+ */
+export function buildBlocksFor(s: StrengthSession, level: Level, minutes?: number): Block[] {
+  if (!minutes) return buildBlocks(s, level);
+  const { workS, restS } = params(s, level);
+  const target = minutes * 60;
+  let ids = s.exercises;
+  while (ids.length > 1 && totalS(blocksWith(ids, workS, restS, 1)) > target) ids = ids.slice(0, -1);
+  const round = totalS(blocksWith(ids, workS, restS, 1));
+  const rounds = Math.min(MAX_ROUNDS, Math.max(1, Math.floor((target + restS) / (round + restS))));
+  const out = blocksWith(ids, workS, restS, rounds);
+  if (rounds === MAX_ROUNDS) return out;
+  // tour partiel avec les premiers exercices, tant que ça tient
+  for (const id of ids) {
+    const sides: (Block['side'])[] = exercise(id).unilateral ? ['gauche', 'droite'] : [undefined];
+    const add = sides.flatMap((side): Block[] => [
+      ...(restS > 0 ? [{ kind: 'rest' as const, exId: id, durationS: restS, round: rounds + 1, ...(side ? { side } : {}) }] : []),
+      { kind: 'work', exId: id, durationS: workS, round: rounds + 1, ...(side ? { side } : {}) },
+    ]);
+    if (totalS(out) + totalS(add) > target) break;
+    out.push(...add);
+  }
   return out;
 }
 

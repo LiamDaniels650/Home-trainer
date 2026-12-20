@@ -77,7 +77,7 @@ Rotation dans une catégorie : le type le moins récemment fait.
 
 ## Renfo à la durée choisie
 
-Durées : 10, 15, 20, 30 min. Même niveau (effort/récup) ; nombre de tours = ce qui tient dans la durée (1 à 4) ; si
+Durées : 10, 15, 20, 30 min. Même niveau (effort/récup) ; nombre de tours = ce qui tient dans la durée (1 à 6), puis un tour partiel avec les premiers exercices ; si
 un tour complet dépasse, on garde les premiers exercices (les séances listent gainage et fessiers en premier).
 Recommandation : la séance de la rotation la moins récente si le renfo de la semaine n'est pas fait, sinon Mobilité en
 bonus ; fatigue forte → Mobilité.
