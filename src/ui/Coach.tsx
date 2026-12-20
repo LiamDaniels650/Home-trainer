@@ -1,8 +1,9 @@
 import { useState } from 'preact/hooks';
 import { navigate } from '../app';
 import { BIKE_TYPES, DURATIONS, buildBikeWorkout, fmtMinutes, type BikeType } from '../core/bikeBuild';
+import { stageOf } from '../core/progression';
 import { outdoorExtras } from '../core/outdoor';
-import { DEFAULT_DAYS, NEED_LABELS, isLightWeek, recommendBike, recommendRenfo, weekDays, weekNeeds, weekReview, type Away, type BikeOption, type CoachInput } from '../core/plan';
+import { DEFAULT_DAYS, NEED_LABELS, goalCountdown, isLightWeek, weekPhase, recommendBike, recommendRenfo, weekDays, weekNeeds, weekReview, type Away, type BikeOption, type CoachInput, type DayForm } from '../core/plan';
 import { STRENGTH_DURATIONS, STRENGTH_SESSIONS, suggestLevel } from '../core/strength';
 import { dayKey } from '../core/metrics';
 import * as db from '../io/db';
@@ -29,26 +30,31 @@ export async function loadCoach(): Promise<{ settings: db.Settings; input: Coach
     input: {
       days: settings.coachDays ?? DEFAULT_DAYS, start: new Date(settings.coachStart), sessions,
       outdoor: outdoorExtras(outdoor, settings.ftp, settings.hrMax), strength, ftp: settings.ftp, away: settings.coachAway ?? [],
+      goal: settings.coachGoal, form: settings.dayForm?.day === dayKey(new Date()) ? settings.dayForm.value : undefined,
     },
   };
 }
 
 /** Durée proposée par défaut (la dernière choisie pour ce type, sinon une durée adaptée au type). */
-function defaultMinutes(type: BikeType): number {
+function defaultMinutes(type: BikeType, shorter = false): number {
+  let v = type === 'longue' ? 90 : type === 'endurance' ? 45 : type === 'recup' ? 30 : 60;
   try {
-    const v = Number(localStorage.getItem('coach-min-' + type));
-    if (DURATIONS.includes(v)) return v;
+    const saved = Number(localStorage.getItem('coach-min-' + type));
+    if (DURATIONS.includes(saved)) v = saved;
   } catch { /* stockage indisponible */ }
-  return type === 'longue' ? 90 : type === 'endurance' ? 45 : type === 'recup' ? 30 : 60;
+  return shorter ? DURATIONS[Math.max(0, DURATIONS.indexOf(v) - 1)] : v;
 }
+
+/** Palier de progression du type (séances clé seulement). */
+const stageFor = (type: BikeType, input: CoachInput) => (BIKE_TYPES[type].intervals ? stageOf(type, input.sessions) : undefined);
 function rememberMinutes(type: BikeType, m: number): void {
   try { localStorage.setItem('coach-min-' + type, String(m)); } catch { /* stockage indisponible */ }
 }
 
 /** Construit la séance vélo à la durée choisie et passe à la connexion des capteurs. */
-export function launchBike(type: BikeType, minutes: number, light: boolean): void {
+export function launchBike(type: BikeType, minutes: number, light: boolean, stage?: number): void {
   rememberMinutes(type, minutes);
-  setPendingWorkout(buildBikeWorkout(type, minutes, light));
+  setPendingWorkout(buildBikeWorkout(type, minutes, light, stage));
   navigate('/connexion');
 }
 
@@ -98,8 +104,10 @@ function BikePart({ input, compact }: { input: CoachInput; compact?: boolean }) 
   if (r.away) return <div class="coach-part"><PartHead icon="bike" title="Vélo" /><div class="activity-title">Bonne pause</div><div class="small muted">{r.reason}</div></div>;
   if (r.doneToday && !chosen) return <div class="coach-part"><PartHead icon="bike" title="Vélo" badge="Fait" /><div class="small muted">{r.reason}</div>{!compact && <OptionList options={r.options} onPick={setChosen} />}</div>;
 
-  const minutes = type ? (min[type] ?? defaultMinutes(type)) : 0;
-  const w = type ? buildBikeWorkout(type, minutes, r.light) : null;
+  const minutes = type ? (min[type] ?? (type === r.type && r.minutes ? r.minutes : defaultMinutes(type, r.shorter))) : 0;
+  const stage = type ? stageFor(type, input) : undefined;
+  const w = type ? buildBikeWorkout(type, minutes, r.light, stage) : null;
+  const work = w ? Math.round(w.steps.filter((x) => x.kind === 'work' && x.pct > 65 && x.pct !== 80).reduce((a, x) => a + x.durationS, 0) / 60) : 0;
   const opt = r.options.find((o) => o.type === type);
   return (
     <div class="coach-part">
@@ -111,7 +119,8 @@ function BikePart({ input, compact }: { input: CoachInput; compact?: boolean }) 
           {type !== 'ramp' && <Chips label="Durée" values={DURATIONS} value={minutes} onChange={(v) => setMin({ ...min, [type]: v })} />}
           <div style="margin-top:8px"><WorkoutProfile steps={w.steps} height={34} /></div>
           {w.short && <div class="small" style="color:var(--warn);margin-top:4px">Format court : l'essentiel est gardé, l'effet est moindre.</div>}
-          <button class="primary block" style="margin-top:6px" disabled={riding} onClick={() => launchBike(type, minutes, r.light)}><Icon name="player-play" size={18} /> Lancer {type === 'ramp' ? 'le test' : fmtMinutes(minutes)}</button>
+          {stage != null && <div class="small muted" style="margin-top:4px">Palier {stage} / 8 · {work} min d'effort. Réussis tous les efforts pour monter d'un palier.</div>}
+          <button class="primary block" style="margin-top:6px" disabled={riding} onClick={() => launchBike(type, minutes, r.light, stage)}><Icon name="player-play" size={18} /> Lancer {type === 'ramp' ? 'le test' : fmtMinutes(minutes)}</button>
         </>
       )}
       {compact
@@ -183,12 +192,54 @@ function RenfoPart({ input, compact }: { input: CoachInput; compact?: boolean })
 }
 
 /** Carte du coach : vélo et renfo du jour, pour l'accueil (compacte) et l'écran Coach. */
-export function TodayCoachCard({ input, compact }: { input: CoachInput; compact?: boolean }) {
+const FORMS: [DayForm, string][] = [['bien', 'Bien'], ['moyen', 'Moyen'], ['fatigue', 'Fatigué']];
+
+/** Forme du matin : une touche, modifiable, pour aujourd'hui. */
+function MorningForm({ value, onChange }: { value?: DayForm; onChange: () => void }) {
+  return (
+    <div class="morning">
+      <span class="small">{value ? 'Ta forme ce matin' : 'Comment tu te sens ce matin ?'}</span>
+      <div class="segmented" role="radiogroup" aria-label="Forme du matin">
+        {FORMS.map(([v, label]) => (
+          <button role="radio" aria-checked={value === v} class={value === v ? 'on' : ''} onClick={async () => {
+            await db.updateSettings(() => ({ dayForm: { day: dayKey(new Date()), value: v } }));
+            onChange();
+          }}>{label}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function TodayCoachCard({ input, compact, onChange }: { input: CoachInput; compact?: boolean; onChange: () => void }) {
+  const cd = goalCountdown(input, new Date());
   return (
     <div class="card today">
       <div class="row"><span class="card-title" style="margin:0">{compact ? 'Ton coach, aujourd\'hui' : 'Aujourd\'hui'}</span>{compact && <a class="small" href="#/coach">Mon plan</a>}</div>
+      {cd && <div class="countdown small"><Icon name="flag" size={14} /> {cd.days === 0 ? `Jour J : ${cd.name}` : `J-${cd.days} : ${cd.name}`}</div>}
+      <MorningForm value={input.form} onChange={onChange} />
       <BikePart input={input} compact={compact} />
       <RenfoPart input={input} compact={compact} />
+    </div>
+  );
+}
+
+/** Objectif daté : nom et date ; le coach organise les semaines jusqu'à ce jour. */
+function GoalEditor({ goal, onChange }: { goal?: { name: string; date: string }; onChange: (g: { name: string; date: string } | undefined) => void }) {
+  const [name, setName] = useState(goal?.name ?? '');
+  const [date, setDate] = useState(goal?.date ?? '');
+  const today = dayKey(new Date());
+  return (
+    <div class="card">
+      <div class="small muted" style="margin-bottom:8px">Une cyclosportive, un col, une sortie entre amis… Le coach compte les semaines à rebours : progression, semaine allégée toutes les 4 semaines, affûtage la semaine de l'objectif, puis récupération.</div>
+      <label for="goal-name">Nom</label>
+      <input id="goal-name" value={name} placeholder="Ex. : mon premier col" onInput={(e) => setName(e.currentTarget.value)} />
+      <label for="goal-date">Date</label>
+      <input id="goal-date" type="date" min={today} value={date} onInput={(e) => setDate(e.currentTarget.value)} />
+      <div class={goal ? 'grid2' : ''} style="margin-top:8px">
+        <button class="primary block" disabled={!name.trim() || !date || (goal?.name === name.trim() && goal.date === date)} onClick={() => onChange({ name: name.trim(), date })}>Enregistrer</button>
+        {goal && <ConfirmButton class="block" confirmLabel="Supprimer ?" onConfirm={() => { setName(''); setDate(''); onChange(undefined); }}>Supprimer</ConfirmButton>}
+      </div>
     </div>
   );
 }
@@ -257,6 +308,7 @@ export function Coach() {
   const needs = weekNeeds(input, now);
   const week = weekDays(input, now);
   const light = isLightWeek(input, now);
+  const phase = weekPhase(input, now);
   const r = recommendBike(input, now);
   const saveAway = async (a: Away[]) => { await db.updateSettings(() => ({ coachAway: a })); reload(); };
 
@@ -282,11 +334,11 @@ export function Coach() {
           <p class="small" style="margin:10px 0 0">{review.advice}</p>
         </div>
       )}
-      <TodayCoachCard input={input} />
+      <TodayCoachCard input={input} onChange={reload} />
 
       <div class="row" style="align-items:baseline;margin-top:18px">
         <h2 style="margin:0">Cette semaine</h2>
-        <span class="small muted">{light ? 'Semaine allégée · ' : ''}{needs.filter((n) => n.done).length}/{needs.length} fait</span>
+        <span class="small muted">{phase === 'affutage' ? 'Affûtage · ' : phase === 'recuperation' ? 'Récupération · ' : light ? 'Semaine allégée · ' : ''}{needs.filter((n) => n.done).length}/{needs.length} fait</span>
       </div>
       <div class="card">
         {needs.length === 0 && <div class="small muted">Absent toute la semaine : bonne pause.</div>}
@@ -306,6 +358,7 @@ export function Coach() {
               <span class={'day-dot ' + d.status} aria-hidden="true">{d.status === 'fait' ? <Icon name="check" size={14} stroke={3} /> : null}</span>
               <span style="width:84px" class={d.status === 'aujourdhui' ? 'strong' : ''}>{DAY_NAMES[date.getDay()]}</span>
               <span style="flex:1;min-width:0" class="small">
+                {d.date === input.goal?.date ? <b>{input.goal.name} </b> : null}
                 {d.acts.length ? d.acts.join(' + ')
                   : <span class="muted">{d.status === 'absent' ? 'Absent' : d.status === 'manque' ? 'Pas d\'activité' : d.status === 'repos' ? 'Repos' : d.status === 'aujourdhui' ? 'Aujourd\'hui' : 'Entraînement'}</span>}
               </span>
@@ -320,6 +373,9 @@ export function Coach() {
         <DayPicker value={days ?? input.days} onChange={async (v) => { setDays(v); await db.updateSettings(() => ({ coachDays: v })); reload(); }} />
         <div class="small muted" style="margin-top:8px">{(days ?? input.days).length} jours par semaine. Avec moins de 3 jours, la sortie longue puis la séance clé plat sont retirées.</div>
       </div>
+
+      <h2>Mon objectif</h2>
+      <GoalEditor goal={settings.coachGoal} onChange={async (g) => { await db.updateSettings(() => ({ coachGoal: g })); reload(); }} />
 
       <h2>Je ne peux pas m'entraîner</h2>
       <AwayEditor away={settings.coachAway ?? []} onChange={saveAway} />

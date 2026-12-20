@@ -1,12 +1,13 @@
 import { AttemptsCard } from './AttemptsCard';
 import { routeAttempts } from '../core/review';
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
+import { climbWatts, findClimbs, rideTimeS } from '../core/climbs';
 import { navigate } from '../app';
 import { parseGpx } from '../core/gpx';
 import type { Route } from '../core/types';
 import * as db from '../io/db';
 import { ConfirmButton } from './ConfirmButton';
-import { fmtKm } from './format';
+import { fmtDuration, fmtKm, fmtNum } from './format';
 import { useAsync } from './hooks';
 import { activeRide, setPendingRoute } from './ride';
 import { maxGrade, RouteProfile, RouteTrace } from './RouteViews';
@@ -63,6 +64,7 @@ export function RouteSection() {
 export function RouteDetail({ id }: { id: string }) {
   const [route, reload] = useAsync(() => db.getRoute(id), [id]);
   const [sessions] = useAsync(() => db.listSessions(), [id]);
+  const [settings] = useAsync(() => db.getSettings());
   const [name, setName] = useState<string | null>(null);
   if (route === undefined) return null;
   if (!route) return <div><Back href="#/seances" label="Séances" /><h1>Route introuvable</h1></div>;
@@ -81,6 +83,7 @@ export function RouteDetail({ id }: { id: string }) {
         {!r.hasElevation && <p class="small muted">Ce fichier n'a pas d'altitude : la route est considérée comme plate.</p>}
       </div>
       <div class="card" style="display:flex;justify-content:center"><RouteTrace points={r.points} size={220} /></div>
+      {settings && <ClimbsCard route={r} ftp={settings.ftp} massKg={settings.massKg} kg={settings.riderKg} />}
       <button class="primary block big-cta" disabled={!!activeRide()} onClick={() => { setPendingRoute(r); navigate('/connexion'); }}>
         {activeRide() ? 'Une séance est déjà en cours' : 'Rouler sur cette route'}
       </button>
@@ -99,6 +102,37 @@ export function RouteDetail({ id }: { id: string }) {
         navigate('/seances');
       }}>Supprimer cette route</ConfirmButton>
       <p class="small muted" style="text-align:center">Les activités déjà faites sur cette route sont conservées.</p>
+    </div>
+  );
+}
+
+/** Montées de la route et temps estimés, d'après ta FTP et ton poids (cycliste + vélo). */
+function ClimbsCard({ route, ftp, massKg, kg }: { route: Route; ftp: number; massKg: number; kg?: number }) {
+  const climbs = useMemo(() => findClimbs(route), [route]);
+  const total = useMemo(() => rideTimeS(route, 0, route.distanceM, 0.7 * ftp, massKg), [route, ftp, massKg]);
+  return (
+    <div class="card">
+      <span class="card-title">Estimation</span>
+      <div class="small">Toute la route à {Math.round(0.7 * ftp)} W (endurance, 70 % de ta FTP) : <b>{fmtDuration(Math.round(total))}</b>.</div>
+      {climbs.length > 0 && <div class="small muted" style="margin:10px 0 2px">Montées, à l'allure tenable (ta FTP si elle dure moins de 20 min, sinon 90 %) :</div>}
+      {climbs.map((c, k) => {
+        const est90 = rideTimeS(route, c.startM, c.endM, 0.9 * ftp, massKg);
+        const w = climbWatts(ftp, est90);
+        const t = w === Math.round(0.9 * ftp) ? est90 : rideTimeS(route, c.startM, c.endM, w, massKg);
+        const vam = (c.gainM / t) * 3600;
+        return (
+          <div class="table-row">
+            <span class="avatar on" style="width:28px;height:28px;font-size:13px">{k + 1}</span>
+            <span style="flex:1;min-width:0">
+              <span style="display:block">km {fmtNum(c.startM / 1000, 1)} → {fmtNum(c.endM / 1000, 1)}</span>
+              <span class="small muted">{fmtNum((c.endM - c.startM) / 1000, 1)} km à {fmtNum(c.gradePct, 1)} %, {Math.round(c.gainM)} m D+ · {w} W{kg ? ` (${fmtNum(w / kg, 1)} W/kg)` : ''}</span>
+            </span>
+            <span style="text-align:right"><b class="num">{fmtDuration(Math.round(t))}</b><span class="small muted" style="display:block">{Math.round(vam)} m/h</span></span>
+          </div>
+        );
+      })}
+      {route.hasElevation && !climbs.length && <div class="small muted" style="margin-top:6px">Pas de vraie montée sur cette route (au moins 40 m de dénivelé à 3 % de moyenne).</div>}
+      <div class="small muted" style="margin-top:8px">Estimation sans vent ni arrêts, avec {fmtNum(massKg, 1)} kg (toi + vélo, réglable dans Réglages).</div>
     </div>
   );
 }

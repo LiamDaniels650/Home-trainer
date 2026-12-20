@@ -329,3 +329,18 @@ textarea {
 .option-row .badge { white-space: nowrap; }
 .wk-level { margin-top: 6px; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); }
 .wk-level.change { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.efforts td:last-child { text-align: right; }
+.efforts thead td { font-size: 12px; color: var(--ink-3); }
+.badge.eff-tenu { background: #e6f6ec; color: var(--ok); }
+.badge.eff-juste { background: #fff4e6; color: var(--warn); }
+.badge.eff-manque { background: #fdecec; color: var(--bad); }
+@media (prefers-color-scheme: dark) { .badge.eff-tenu { background: #16301f; } .badge.eff-juste { background: #3a2c12; } .badge.eff-manque { background: #3a1818; } }
+.morning { display: flex; align-items: center; gap: 10px; margin: 10px 0 2px; }
+.morning .segmented { flex: 1; margin: 0; }
+.morning .segmented button { padding: 7px 0; font-size: 14px; }
+.countdown { display: inline-flex; gap: 4px; align-items: center; margin-top: 6px; padding: 3px 10px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.months { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; height: 130px; }
+.mb { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; color: var(--ink-3); min-width: 0; }
+.mb .num { font-size: 9px; color: var(--ink-2); }
+.mb-track { flex: 1; width: 100%; display: flex; align-items: flex-end; }
+.mb-fill { width: 100%; background: var(--power); border-radius: 3px 3px 0 0; }

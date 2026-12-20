@@ -16,6 +16,7 @@ import { KIND_LABELS, targetWatts } from '../core/workout';
 import { pctColor } from './WorkoutProfile';
 import { RouteProfile, RouteTrace } from './RouteViews';
 import { ReviewCard } from './ReviewCard';
+import { EffortsCard, FtpProposal } from './EffortsCard';
 import { feelingLabel } from '../core/review';
 
 const BEST_LABELS = { '5': '5 s', '60': '1 min', '300': '5 min', '1200': '20 min' } as const;
@@ -87,6 +88,9 @@ export function SessionDetail({ id, actions }: { id: string; actions?: (s: impor
             : <div class="small" style="color:var(--ok);margin-top:8px">C'est déjà ta FTP.</div>}
         </div>
       )}
+
+      {all && <EffortsCard session={session} all={all} />}
+      {settings && <FtpProposal session={session} settings={settings} onSaved={reloadSettings} />}
 
       {actions?.(session, reload)}
 

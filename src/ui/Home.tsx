@@ -99,7 +99,7 @@ export function Home() {
         </div>
       )}
 
-      {!riding && !draft && (data.coach ? <TodayCoachCard input={data.coach} compact /> : <TodayCard sessions={sessions} extras={extras} ftp={data.settings.ftp} />)}
+      {!riding && !draft && (data.coach ? <TodayCoachCard input={data.coach} compact onChange={reload} /> : <TodayCard sessions={sessions} extras={extras} ftp={data.settings.ftp} />)}
 
       <div class="card">
         <span class="card-title">Cette semaine</span>

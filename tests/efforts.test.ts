@@ -41,3 +41,8 @@ describe('FTP proposée', () => {
     expect(proposedFtp(guided({ steps, best20: 250, id: 'preset-ftp-ramp' }), 180)).toBeNull();
   });
 });
+
+test('le complément d\'endurance (65 %) n\'est pas un effort', () => {
+  const s = guided({ steps: [st(10, 'warmup', 55), st(12, 'work', 97), st(4, 'rest', 55), st(12, 'work', 97), st(17, 'work', 65), st(5, 'cooldown', 50)] });
+  expect(effortsOf(s).map((e) => e.index)).toEqual([1, 3]);
+});

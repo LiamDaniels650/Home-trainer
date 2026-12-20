@@ -114,6 +114,25 @@ jamais de l'intensité. « Autre séance » montre tout ce qui est possible, mar
 Écran Coach → « Je ne peux pas m'entraîner » : ajoute tes absences (du … au …). Ces jours-là, rien n'est prévu ni
 compté comme manqué, et la semaine s'adapte. Le lundi et le mardi, un bilan de la semaine passée s'affiche.
 
+### Progression, forme et objectif
+
+- **Paliers** : chaque séance clé (seuil, force, sur-sous, VO2, sweet spot, tempo long, accélérations) a un palier de
+  1 à 8 qui plafonne le temps d'effort. Tous les efforts tenus (≥ 95 % de la cible) et ressenti ≤ 7 : palier suivant.
+  Un effort manqué ou un ressenti ≥ 9 : un palier de moins.
+- **Bilan des efforts** : après une séance guidée, chaque effort avec sa cible, ta moyenne et « Tenu / Juste / Manqué ».
+- **FTP proposée** : si tu tiens plus que prévu sur 20 min, l'app propose d'augmenter ta FTP (jamais de baisse automatique).
+- **Forme du matin** : Bien / Moyen / Fatigué sur la carte du coach. Moyen : version plus courte ; Fatigué : endurance
+  ou repos.
+- **Objectif daté** (écran Coach) : compte à rebours, semaines comptées à rebours, affûtage la semaine de l'objectif,
+  récupération la semaine d'après.
+- **Manette** : pendant une séance guidée, l'app dit quand changer le niveau de la manette (« Passe au niveau 6 ») et
+  annonce les efforts en cadence basse.
+
+## Montées et watts par kilo
+
+Réglages → « Ton poids » : le Profil affiche tes **W/kg** (au seuil et sur tes records) et la progression de tes
+records mois par mois. Sur une route, l'app détecte les **montées** et estime ton temps à l'allure que tu peux tenir.
+
 ## Renforcement sans matériel
 
 Séances → Renfo : six séances pour le cycliste (gainage, jambes et fessiers, dos et posture, complet, express,

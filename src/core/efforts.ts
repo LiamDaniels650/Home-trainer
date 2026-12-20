@@ -22,7 +22,7 @@ export function effortsOf(s: Session): Effort[] {
   if (!w || !w.results?.length) return [];
   const out: Effort[] = [];
   w.steps.forEach((step, i) => {
-    if (step.kind !== 'work') return;
+    if (step.kind !== 'work' || step.pct <= 75) return; // le complément d'endurance n'est pas un effort
     const r = w.results[i];
     const targetW = targetWatts(step.pct, w.ftp);
     const avgW = r?.avgPower ?? null;

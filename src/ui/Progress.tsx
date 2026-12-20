@@ -9,7 +9,11 @@ import { fitnessSeries } from '../core/metrics';
 import { dailyLoads, efficiencyTrend } from '../core/stats';
 import { useAsync } from './hooks';
 import { useMemo } from 'preact/hooks';
-import { CURVE_DURATIONS, bestCurve, curveLabel } from '../core/powercurve';
+import { CURVE_DURATIONS, bestCurve, curveLabel, monthlyBest } from '../core/powercurve';
+import { personalRecords } from '../core/stats';
+import { wkgLabel } from '../core/climbs';
+import { BEST_KEYS, type BestKey } from '../core/types';
+import { useState } from 'preact/hooks';
 
 
 /** Durée par semaine sur les 8 dernières semaines (barres). */
@@ -103,7 +107,7 @@ function EfficiencyCard({ sessions, ftp }: { sessions: Session[]; ftp: number })
 }
 
 /** Courbe de puissance : record absolu et 90 derniers jours, de 5 s à 1 h. */
-function PowerCurveCard({ sessions }: { sessions: Session[] }) {
+function PowerCurveCard({ sessions, kg }: { sessions: Session[]; kg?: number }) {
   const { all, recent } = useMemo(() => {
     const limit = Date.now() - 90 * 86400000;
     return { all: bestCurve(sessions), recent: bestCurve(sessions, (s) => Date.parse(s.startedAt) >= limit) };
@@ -144,12 +148,72 @@ function PowerCurveCard({ sessions }: { sessions: Session[] }) {
             <a class="list-row link-row" href={'#/historique/' + id}>
               <span class="avatar on"><Icon name="trophy" size={18} /></span>
               <div style="flex:1"><div class="list-title">{curveLabel(d)}</div>{last != null && last !== rec && <div class="small muted">90 derniers jours : {last} W</div>}</div>
-              <span class="num" style="font-size:22px;font-weight:700;color:var(--ink)">{rec}<span class="unit">W</span></span>
+              <span style="text-align:right">
+                <span class="num" style="font-size:22px;font-weight:700;color:var(--ink)">{rec}<span class="unit">W</span></span>
+                {kg ? <span class="small muted" style="display:block">{fmtNum(rec / kg, 1)} W/kg</span> : null}
+              </span>
               <Icon name="chevron-right" size={18} class="muted" />
             </a>
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/** Watts par kilo : le chiffre qui compte en montée. */
+function WkgCard({ sessions, ftp, kg }: { sessions: Session[]; ftp: number; kg?: number }) {
+  if (!kg) {
+    return (
+      <div class="card">
+        <span class="card-title">Watts par kilo</span>
+        <div class="small muted">En montée, c'est la puissance rapportée à ton poids qui compte. <a href="#/parametres">Indique ton poids</a> pour la voir.</div>
+      </div>
+    );
+  }
+  const rec = personalRecords(sessions);
+  const wkg = ftp / kg;
+  return (
+    <div class="card">
+      <span class="card-title">Watts par kilo</span>
+      <div class="activity-stats">
+        <Stat label="Au seuil (FTP)" value={fmtNum(wkg, 2)} unit="W/kg" color="var(--power)" />
+        <Stat label="Record 5 min" value={rec['300'] ? fmtNum(rec['300'].watts / kg, 1) : '–'} unit={rec['300'] ? 'W/kg' : undefined} />
+        <Stat label="Record 20 min" value={rec['1200'] ? fmtNum(rec['1200'].watts / kg, 1) : '–'} unit={rec['1200'] ? 'W/kg' : undefined} />
+      </div>
+      <div class="small muted" style="margin-top:8px">Repère au seuil : {wkgLabel(wkg)} ({ftp} W pour {fmtNum(kg, 1)} kg). Moins de 2,5 loisir, 2,5 à 3,2 bon niveau, 3,2 à 4 très bon, plus de 4 compétition.</div>
+    </div>
+  );
+}
+
+const KEY_NAMES: Record<BestKey, string> = { '5': '5 s', '60': '1 min', '300': '5 min', '1200': '20 min' };
+const MONTHS = ['jan', 'fév', 'mar', 'avr', 'mai', 'juin', 'juil', 'aoû', 'sep', 'oct', 'nov', 'déc'];
+
+/** Meilleure puissance de chaque mois, sur 12 mois, pour une durée choisie. */
+function RecordsTrendCard({ sessions }: { sessions: Session[] }) {
+  const [key, setKey] = useState<BestKey>('1200');
+  const months = useMemo(() => monthlyBest(sessions, key, new Date()), [sessions, key]);
+  const vals = months.map((m) => m.watts ?? 0);
+  const max = Math.max(1, ...vals);
+  const first = months.findIndex((m) => m.watts != null);
+  return (
+    <div class="card">
+      <span class="card-title">Progression des records</span>
+      <div class="segmented" role="radiogroup">
+        {BEST_KEYS.map((k) => <button role="radio" aria-checked={k === key} class={k === key ? 'on' : ''} onClick={() => setKey(k)}>{KEY_NAMES[k]}</button>)}
+      </div>
+      {first < 0 ? <div class="small muted">Pas encore de donnée sur {KEY_NAMES[key]}.</div> : (
+        <div class="months">
+          {months.map((m) => (
+            <div class="mb">
+              <span class="num small">{m.watts ?? ''}</span>
+              <div class="mb-track"><div class="mb-fill" style={`height:${m.watts ? Math.max(6, (100 * m.watts) / max) : 0}%`} /></div>
+              <span>{MONTHS[Number(m.month.slice(5)) - 1]}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div class="small muted" style="margin-top:6px">Meilleure puissance sur {KEY_NAMES[key]} de chaque mois.</div>
     </div>
   );
 }
@@ -199,7 +263,9 @@ export function Progress() {
       <FitnessCard sessions={sessions} extras={extras} ftp={settings.ftp} />
       <WeeksChart sessions={timed} />
       <EfficiencyCard sessions={sessions} ftp={settings.ftp} />
-      <PowerCurveCard sessions={sessions} />
+      <WkgCard sessions={sessions} ftp={settings.ftp} kg={settings.riderKg} />
+      <PowerCurveCard sessions={sessions} kg={settings.riderKg} />
+      <RecordsTrendCard sessions={sessions} />
       <p class="small muted" style="text-align:center">Puissances estimées à partir de la courbe Elite du Novo Force.</p>
     </div>
   );

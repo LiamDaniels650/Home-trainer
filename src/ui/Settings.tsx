@@ -115,6 +115,16 @@ export function SettingsScreen({ notice }: { notice?: string }) {
         <div class="small muted" style="margin-top:8px">Repère pour la charge : 100 = une heure à fond sur ta FTP ; 250 à 400 par semaine pour un entraînement régulier.</div>
       </div>
 
+      <h2>Toi</h2>
+      <div class="card">
+        <label>Ton poids, sans le vélo (kg)</label>
+        <input inputMode="decimal" key={'f7-' + String(s.riderKg ?? '')} defaultValue={s.riderKg ? String(s.riderKg).replace('.', ',') : ''} placeholder="Ex. : 72" onChange={(e) => {
+          if (!e.currentTarget.value.trim()) { save({ riderKg: undefined }); return; }
+          save({ riderKg: num(e.currentTarget, 30, 200, s.riderKg ?? 70) });
+        }} />
+        <div class="small muted" style="margin-top:6px">Sert à calculer tes watts par kilo, le chiffre qui compte en montée (Profil).</div>
+      </div>
+
       <h2>Routes</h2>
       <div class="card">
         <label>Poids total : toi + vélo (kg)</label>
