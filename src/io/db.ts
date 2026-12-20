@@ -47,6 +47,8 @@ export interface Settings {
   /** coach : jours d'entraînement (0 = dimanche … 6 = samedi) et date d'activation (ISO) */
   coachDays?: number[];
   coachStart?: string;
+  /** périodes où je ne peux pas m'entraîner (AAAA-MM-JJ, bornes incluses) */
+  coachAway?: { from: string; to: string }[];
   /** envoyer automatiquement chaque séance sur Strava après le résumé */
   stravaAuto?: boolean;
   lastSpeedDeviceId?: string;

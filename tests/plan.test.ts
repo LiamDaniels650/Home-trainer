@@ -1,109 +1,130 @@
 import { describe, expect, test } from 'vitest';
-import { roleDays, todayPlan, weekPlan, weekReview, type CoachInput } from '../src/core/plan';
+import { recommendBike, recommendRenfo, weekDays, weekNeeds, weekReview, type CoachInput } from '../src/core/plan';
 import type { Session } from '../src/core/types';
 import type { StrengthLog } from '../src/core/strength';
 
-const at = (y: number, mo: number, d: number, h = 18) => new Date(y, mo - 1, d, h);
+const at = (mo: number, d: number, h = 18) => new Date(2026, mo - 1, d, h);
 let n = 0;
 function ride(date: Date, o: { np?: number; dur?: number; workoutId?: string; feeling?: number } = {}): Session {
-  const dur = o.dur ?? 3600;
   return {
     id: 's' + ++n, startedAt: date.toISOString(), ftp: 200, samples: [], feeling: o.feeling,
-    summary: { durationS: dur, distanceM: 30000, avgSpeed: 30, maxSpeed: 40, avgHr: null, maxHr: null, avgPower: 150, maxPower: 300,
-      best: { '5': null, '60': null, '300': null, '1200': null }, hrZonesS: [0, 0, 0, 0, 0], np: o.np ?? 140 },
+    summary: { durationS: o.dur ?? 3600, distanceM: 30000, avgSpeed: 30, maxSpeed: 40, avgHr: null, maxHr: null, avgPower: 150, maxPower: 300,
+      best: { '5': null, '60': null, '300': null, '1200': null }, hrZonesS: [0, 0, 0, 0, 0], np: o.np ?? 130 },
     ...(o.workoutId ? { workout: { id: o.workoutId, name: o.workoutId, ftp: 200, steps: [], results: [] } } : {}),
   } as Session;
 }
-const renfo = (date: Date): StrengthLog => ({ id: 'r' + ++n, sessionId: 'renfo-jambes', name: 'Jambes', level: 1, startedAt: date.toISOString(), durationS: 900, completed: true });
-const base = (o: Partial<CoachInput> = {}): CoachInput => ({ days: [2, 4, 6, 0], start: at(2026, 12, 1, 8), sessions: [], outdoor: [], strength: [], ftp: 200, ...o });
+const renfo = (date: Date, sessionId = 'renfo-jambes'): StrengthLog => ({ id: 'r' + ++n, sessionId, name: 'x', level: 1, startedAt: date.toISOString(), durationS: 900, completed: true });
+const out = (date: Date, durationS: number, intensity: number) => ({ startedAt: date.toISOString(), durationS, load: 50, intensity });
+const calibrated = ride(at(12, 2), { workoutId: 'preset-ftp-ramp', dur: 1200 });
+const base = (o: Partial<CoachInput> = {}): CoachInput => ({ days: [2, 4, 6, 0], start: at(12, 1, 8), sessions: [calibrated], outdoor: [], strength: [], ftp: 200, away: [], ...o });
+const kinds = (i: CoachInput, d: Date) => weekNeeds(i, d).map((x) => `${x.kind}${x.done ? '✓' : ''}`);
 
-describe('jours et rôles', () => {
-  test('mardi, jeudi, samedi, dimanche : qualité, renfo, endurance, longue', () => {
-    expect(roleDays([0, 6, 2, 4])).toEqual([[2, 'qualite'], [4, 'renfo'], [6, 'endurance'], [0, 'longue']]);
+describe('contenu de la semaine', () => {
+  test('semaine de progression : montée, plat, longue, renfo', () => {
+    expect(kinds(base(), at(12, 15))).toEqual(['montee', 'plat', 'longue', 'renfo']);
   });
-  test('1 à 7 jours, doublons et valeurs invalides ignorés, vide = défaut', () => {
-    expect(roleDays([3])).toEqual([[3, 'qualite']]);
-    expect(roleDays([])).toEqual(roleDays([2, 4, 6, 0]));
-    expect(roleDays([1, 1, 9])).toEqual([[1, 'qualite']]);
-    expect(roleDays([0, 1, 2, 3, 4, 5, 6]).map((x) => x[1])).toEqual(['qualite', 'renfo', 'endurance', 'longue', 'endurance', 'renfo', 'endurance']);
+  test('semaine allégée (4e du cycle) : une séance clé et le renfo', () => {
+    expect(weekNeeds(base(), at(12, 22)).map((x) => x.kind)).toHaveLength(2);
+    expect(weekNeeds(base(), at(12, 22)).at(-1)!.kind).toBe('renfo');
   });
-});
-
-describe('semaine', () => {
-  test('3 semaines de progression puis 1 allégée', () => {
-    expect(weekPlan(base(), at(2026, 12, 17)).light).toBe(false); // semaine 3 (index 2)
-    const w = weekPlan(base(), at(2026, 12, 22));
-    expect(w.weekIndex).toBe(3);
-    expect(w.light).toBe(true);
-    expect(w.days.find((d) => d.role === 'qualite')!.workoutId).toBe('preset-tempo');
-    expect(w.days.find((d) => d.role === 'longue')!.workoutId).toBe('preset-endurance');
-    expect(w.days.find((d) => d.role === 'endurance')!.workoutId).toBe('preset-recup');
-    expect(w.days.find((d) => d.role === 'renfo')!.strengthId).toBe('renfo-express');
-  });
-  test('statuts : fait, manqué, aujourd\'hui, à venir, repos ; sortie dehors = longue faite', () => {
-    const input = base({
-      sessions: [ride(at(2026, 12, 15))], // mardi : qualité
-      outdoor: [{ startedAt: at(2026, 12, 19, 9).toISOString(), durationS: 7200, load: 120, intensity: 0.75 }], // samedi
+  test('chaque activité remplit au plus un besoin, de sa catégorie', () => {
+    const i = base({
+      sessions: [calibrated, ride(at(12, 15), { workoutId: 'coach-seuil' }), ride(at(12, 16), { workoutId: 'preset-vo2' }), ride(at(12, 17), { dur: 2400 })],
+      outdoor: [out(at(12, 19, 9), 7200, 0.7)],
+      strength: [renfo(at(12, 17))],
     });
-    const w = weekPlan(input, at(2026, 12, 19, 20));
-    const st = Object.fromEntries(w.days.map((d) => [d.date, d.status]));
-    expect(st).toEqual({ '2026-12-14': 'repos', '2026-12-15': 'fait', '2026-12-16': 'repos', '2026-12-17': 'manque', '2026-12-18': 'repos', '2026-12-19': 'fait', '2026-12-20': 'a-venir' });
-    expect(w.days[0].role).toBe('repos');
-    expect(w.days.map((d) => d.date)).toHaveLength(7);
+    expect(kinds(i, at(12, 20))).toEqual(['montee✓', 'plat', 'longue✓', 'renfo✓']);
   });
-  test('le renfo se valide par une séance de renfo', () => {
-    const w = weekPlan(base({ strength: [renfo(at(2026, 12, 17))] }), at(2026, 12, 18));
-    expect(w.days.find((d) => d.date === '2026-12-17')!.status).toBe('fait');
+  test('sortie dehors courte et intense = séance clé montée ; séance de 75 min ou plus = sortie longue', () => {
+    const i = base({ outdoor: [out(at(12, 15, 9), 3600, 0.9)], sessions: [calibrated, ride(at(12, 17), { dur: 4800 })] });
+    expect(kinds(i, at(12, 18))).toEqual(['montee✓', 'plat', 'longue✓', 'renfo']);
   });
-  test('avant le début du plan : rien de manqué', () => {
-    const w = weekPlan(base({ start: at(2026, 12, 18, 8) }), at(2026, 12, 18));
-    expect(w.days.filter((d) => d.status === 'manque')).toEqual([]);
+  test('absence : moins de jours, on retire la sortie longue puis le plat', () => {
+    const i = base({ away: [{ from: '2026-12-17', to: '2026-12-20' }] });
+    expect(kinds(i, at(12, 15))).toEqual(['montee', 'renfo']);
+  });
+  test('absence toute la semaine : rien à faire, jours absents', () => {
+    const i = base({ away: [{ from: '2026-12-14', to: '2026-12-20' }] });
+    expect(weekNeeds(i, at(12, 16))).toEqual([]);
+    expect(weekDays(i, at(12, 16)).every((d) => d.status === 'absent')).toBe(true);
+    expect(recommendBike(i, at(12, 16)).away).toBe(true);
+  });
+  test('reprise après 7 jours ou plus d\'absence : semaine allégée', () => {
+    const i = base({ away: [{ from: '2026-12-05', to: '2026-12-13' }] });
+    expect(weekNeeds(i, at(12, 15)).map((x) => x.kind)).toHaveLength(2);
   });
 });
 
-describe('séance du jour adaptée', () => {
-  const tuesday = at(2026, 12, 15, 7);
-  test('qualité normale : la moins récente parmi seuil, sweet spot, VO2', () => {
-    const t = todayPlan(base({ sessions: [ride(at(2026, 11, 20), { workoutId: 'preset-seuil' }), ride(at(2026, 11, 25), { workoutId: 'preset-sweetspot' }), ride(at(2026, 11, 28), { workoutId: 'preset-vo2' }), ride(at(2026, 11, 10), { workoutId: 'preset-ftp-ramp' })] }), tuesday);
-    expect(t.role).toBe('qualite');
-    expect(t.workoutId).toBe('preset-seuil');
-    expect(t.adapted).toBeUndefined();
+describe('les 7 jours', () => {
+  test('fait, manqué, aujourd\'hui, à venir, repos', () => {
+    const i = base({ sessions: [calibrated, ride(at(12, 15))] });
+    expect(weekDays(i, at(12, 19, 10)).map((d) => d.status)).toEqual(['repos', 'fait', 'repos', 'manque', 'repos', 'aujourdhui', 'a-venir']);
+  });
+});
+
+describe('recommandation vélo', () => {
+  const tue = at(12, 15, 7);
+  test('calibration d\'abord : test de FTP', () => {
+    const r = recommendBike(base({ sessions: [] }), tue);
+    expect(r.type).toBe('ramp');
+    expect(r.calibration).toBe(true);
+  });
+  test('séance clé : montée en premier, le type de montée le moins récent', () => {
+    const i = base({ sessions: [calibrated, ride(at(12, 3), { workoutId: 'coach-seuil' }), ride(at(12, 4), { workoutId: 'coach-force' })] });
+    const r = recommendBike(i, tue);
+    expect(r.type).toBe('sursous');
+    expect(r.options.find((o) => o.type === 'sursous')!.status).toBe('conseille');
+    expect(r.options.map((o) => o.type)).toEqual(expect.arrayContaining(['sweetspot', 'longue', 'endurance', 'recup']));
   });
   test('trop de fatigue : repos', () => {
-    const heavy = Array.from({ length: 6 }, (_, i) => ride(at(2026, 12, 9 + i), { np: 200, dur: 10800 }));
-    const t = todayPlan(base({ sessions: heavy }), tuesday);
-    expect(t.workoutId).toBeUndefined();
-    expect(t.title).toBe('Repos');
-    expect(t.adapted).toMatch(/fatigue/i);
+    const heavy = Array.from({ length: 6 }, (_, k) => ride(at(12, 9 + k), { np: 200, dur: 10800 }));
+    const r = recommendBike(base({ sessions: [calibrated, ...heavy] }), tue);
+    expect(r.type).toBeNull();
+    expect(r.reason).toMatch(/fatigue/i);
   });
-  test('effort intense hier : endurance à la place de la qualité', () => {
-    const t = todayPlan(base({ outdoor: [{ startedAt: at(2026, 12, 14, 10).toISOString(), durationS: 5400, load: 110, intensity: 0.9 }] }), tuesday);
-    expect(t.workoutId).toBe('preset-endurance');
-    expect(t.adapted).toMatch(/intense/i);
+  test('effort intense hier : endurance, séances clé déconseillées', () => {
+    const r = recommendBike(base({ outdoor: [out(at(12, 14, 10), 3600, 0.9)] }), tue);
+    expect(r.type).toBe('endurance');
+    expect(r.options.find((o) => o.type === 'sweetspot')).toMatchObject({ status: 'deconseille' });
   });
-  test('dernier ressenti 9/10 ou plus : qualité allégée en tempo', () => {
-    const t = todayPlan(base({ sessions: [ride(at(2026, 12, 12), { np: 120, feeling: 9 })] }), tuesday);
-    expect(t.workoutId).toBe('preset-tempo');
-    expect(t.adapted).toMatch(/ressenti/i);
+  test('week-end avec la sortie longue à faire : sortie longue', () => {
+    const i = base({ sessions: [calibrated, ride(at(12, 15), { workoutId: 'coach-seuil' }), ride(at(12, 17), { workoutId: 'coach-sweetspot' })] });
+    expect(recommendBike(i, at(12, 19, 9)).type).toBe('longue');
   });
-  test('test de FTP si plus de 6 semaines et frais', () => {
-    expect(todayPlan(base(), tuesday).workoutId).toBe('preset-ftp-ramp');
+  test('plus assez de jours : la séance la plus importante d\'abord', () => {
+    expect(recommendBike(base(), at(12, 19, 9)).type).toMatch(/seuil|force|sursous|vo2/);
   });
-  test('jour non prévu : repos', () => {
-    expect(todayPlan(base(), at(2026, 12, 16)).role).toBe('repos');
+  test('semaine complète : endurance en bonus', () => {
+    const i = base({ sessions: [calibrated, ride(at(12, 15), { workoutId: 'coach-seuil' }), ride(at(12, 16), { workoutId: 'coach-sweetspot' }), ride(at(12, 17), { dur: 5400 })] });
+    const r = recommendBike(i, at(12, 19, 9));
+    expect(r.type).toBe('endurance');
+    expect(r.reason).toMatch(/complète/);
+  });
+  test('jour non prévu : repos conseillé, tout reste possible', () => {
+    const r = recommendBike(base(), at(12, 16, 9));
+    expect(r.type).toBeNull();
+    expect(r.options.every((o) => o.status !== 'conseille')).toBe(true);
+    expect(r.options.length).toBeGreaterThan(3);
+  });
+  test('vélo déjà fait aujourd\'hui', () => {
+    expect(recommendBike(base({ sessions: [calibrated, ride(at(12, 15, 6))] }), at(12, 15, 9)).doneToday).toBe(true);
   });
 });
 
-describe('bilan de la semaine', () => {
-  test('séances faites / prévues, charge', () => {
-    const input = base({ sessions: [ride(at(2026, 12, 8)), ride(at(2026, 12, 12))], strength: [renfo(at(2026, 12, 10))] });
-    const r = weekReview(input, at(2026, 12, 14, 9))!;
-    expect(r.planned).toBe(4);
-    expect(r.done).toBe(3);
-    expect(r.load).toBe(2 * Math.round(0.7 ** 2 * 100) + 9);
-    expect(typeof r.advice).toBe('string');
+describe('recommandation renfo', () => {
+  test('rotation, puis mobilité en bonus une fois fait', () => {
+    const i = base({ strength: [renfo(at(12, 2), 'renfo-gainage')] });
+    expect(recommendRenfo(i, at(12, 15)).sessionId).toBe('renfo-jambes');
+    const done = base({ strength: [renfo(at(12, 15), 'renfo-jambes')] });
+    expect(recommendRenfo(done, at(12, 17)).sessionId).toBe('renfo-mobilite');
+    expect(recommendRenfo(done, at(12, 15, 20)).doneToday).toBe(true);
   });
-  test('rien avant le début du plan', () => {
-    expect(weekReview(base({ start: at(2026, 12, 15) }), at(2026, 12, 16))).toBeNull();
-  });
+});
+
+test('bilan de la semaine passée', () => {
+  const i = base({ sessions: [calibrated, ride(at(12, 8), { workoutId: 'coach-seuil' }), ride(at(12, 12), { dur: 5400 })], strength: [renfo(at(12, 10))] });
+  const r = weekReview(i, at(12, 14, 9))!;
+  expect(r.planned).toBe(4);
+  expect(r.done).toBe(3);
+  expect(weekReview(base({ start: at(12, 15) }), at(12, 16))).toBeNull();
 });

@@ -1,24 +1,16 @@
-/** Coach : plan de la semaine (cycle 3 + 1), séance du jour adaptée, bilan de la semaine passée. */
-import { freshness, hadHardEffort, lastDone } from './coach';
+/**
+ * Coach : ce que la semaine doit contenir (séance clé montée, séance clé plat, sortie longue, renfo),
+ * recommandation du jour selon les jours précédents, absences, calibration, bilan.
+ */
+import { BIKE_TYPES, categoryOfWorkoutId, type BikeType, type Category } from './bikeBuild';
+import { freshness, hadHardEffort } from './coach';
 import { dayKey, fitnessSeries } from './metrics';
 import { extraDaily, strengthExtras, type ExtraLoad } from './outdoor';
 import { dailyLoads, sessionLoad } from './stats';
-import { STRENGTH_SESSIONS, type StrengthLog } from './strength';
-import { PRESETS } from './workout';
+import type { StrengthLog } from './strength';
 import type { Session } from './types';
 
-export type Role = 'qualite' | 'renfo' | 'endurance' | 'longue';
-export type DayStatus = 'fait' | 'manque' | 'aujourdhui' | 'a-venir' | 'repos';
-
-export interface DayPlan {
-  /** AAAA-MM-JJ (heure locale) */
-  date: string;
-  role: Role | 'repos';
-  title: string;
-  workoutId?: string;
-  strengthId?: string;
-  status: DayStatus;
-}
+export interface Away { from: string; to: string }
 
 export interface CoachInput {
   /** jours d'entraînement, 0 = dimanche … 6 = samedi */
@@ -29,85 +21,137 @@ export interface CoachInput {
   outdoor: ExtraLoad[];
   strength: StrengthLog[];
   ftp: number;
+  /** périodes d'absence (dates AAAA-MM-JJ, bornes incluses) */
+  away?: Away[];
 }
+
+export type NeedKind = 'montee' | 'plat' | 'longue' | 'renfo';
+export interface Need { kind: NeedKind; done: boolean; by?: string }
 
 export const DEFAULT_DAYS = [2, 4, 6, 0];
-export const ROLE_LABELS: Record<Role | 'repos', string> = { qualite: 'Qualité', renfo: 'Renforcement', endurance: 'Endurance', longue: 'Sortie longue', repos: 'Repos' };
-const BASE_ROLES: Role[] = ['qualite', 'renfo', 'endurance', 'longue'];
-const EXTRA_ROLES: Role[] = ['endurance', 'renfo', 'endurance'];
-const DAY = 86400000;
-const QUALITY = ['preset-seuil', 'preset-sweetspot', 'preset-vo2'];
+export const NEED_LABELS: Record<NeedKind, string> = { montee: 'Séance clé montée', plat: 'Séance clé plat', longue: 'Sortie longue', renfo: 'Renforcement' };
+export const MONTEE_TYPES: BikeType[] = ['seuil', 'force', 'sursous', 'vo2'];
+export const PLAT_TYPES: BikeType[] = ['sweetspot', 'tempo-long', 'accel'];
 const RENFO_ROTATION = ['renfo-gainage', 'renfo-jambes', 'renfo-dos', 'renfo-complet'];
-
-/** Jours triés du lundi au dimanche avec leur rôle ; 1 à 7 jours, défaut mardi/jeudi/samedi/dimanche. */
-export function roleDays(days: number[]): [number, Role][] {
-  let list = [...new Set(days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))];
-  if (!list.length) list = DEFAULT_DAYS;
-  list.sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
-  return list.map((d, i) => [d, i < 4 ? BASE_ROLES[i] : EXTRA_ROLES[i - 4]]);
-}
+const DAY = 86400000;
 
 const mondayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-const title = (id: string) => PRESETS.find((p) => p.id === id)?.name ?? STRENGTH_SESSIONS.find((s) => s.id === id)?.name ?? id;
+const fromKey = (k: string) => new Date(`${k}T12:00:00`);
 
-/** Numéro de semaine depuis le début du plan (0 = la semaine d'activation). */
-function weekIndex(start: Date, now: Date): number {
-  return Math.max(0, Math.round((mondayOf(now).getTime() - mondayOf(start).getTime()) / (7 * DAY)));
+export function isAway(i: CoachInput, key: string): boolean {
+  return (i.away ?? []).some((a) => a.from <= key && key <= a.to);
 }
 
-const extrasOf = (i: CoachInput): ExtraLoad[] => [...i.outdoor, ...strengthExtras(i.strength)];
-
-function qualityWorkout(i: CoachInput, now: Date, light: boolean): string {
-  if (light) return 'preset-tempo';
-  if (now.getTime() - lastDone(i.sessions, 'preset-ftp-ramp') > 42 * DAY && freshness(i.sessions, i.ftp, now, extrasOf(i)) >= -5) return 'preset-ftp-ramp';
-  return [...QUALITY].sort((a, b) => lastDone(i.sessions, a) - lastDone(i.sessions, b))[0];
+/** Jour d'entraînement prévu : dans les jours choisis, après l'activation, hors absence. */
+function isTrainingDay(i: CoachInput, d: Date): boolean {
+  const key = dayKey(d);
+  const days = i.days.length ? i.days : DEFAULT_DAYS;
+  return days.includes(d.getDay()) && key >= dayKey(i.start) && !isAway(i, key);
 }
 
-function renfoSession(i: CoachInput, light: boolean): string {
-  if (light) return 'renfo-express';
-  const last = (id: string) => Math.max(0, ...i.strength.filter((l) => l.sessionId === id).map((l) => Date.parse(l.startedAt)));
-  return [...RENFO_ROTATION].sort((a, b) => last(a) - last(b))[0];
+interface Act { at: string; key: string; cat: Category | 'renfo'; bike: boolean; label: string; type?: string }
+
+/** Toutes les activités, classées : séances de l'app, sorties dehors, renfo. */
+function activities(i: CoachInput): Act[] {
+  const list: Act[] = [];
+  for (const s of i.sessions) {
+    const c = categoryOfWorkoutId(s.workout?.id);
+    const cat: Category = (c == null || c === 'bonus') && s.summary.durationS >= 75 * 60 ? 'longue' : c ?? 'bonus';
+    list.push({ at: s.startedAt, key: dayKey(new Date(s.startedAt)), cat, bike: true, label: s.workout?.name ?? s.route?.name ?? 'Séance libre', type: s.workout?.id });
+  }
+  for (const o of i.outdoor) {
+    const cat: Category = o.durationS >= 90 * 60 ? 'longue' : o.intensity >= 0.85 ? 'montee' : 'bonus';
+    list.push({ at: o.startedAt, key: dayKey(new Date(o.startedAt)), cat, bike: true, label: 'Sortie dehors' });
+  }
+  for (const l of i.strength) list.push({ at: l.startedAt, key: dayKey(new Date(l.startedAt)), cat: 'renfo', bike: false, label: l.name, type: l.sessionId });
+  return list.sort((a, b) => a.at.localeCompare(b.at));
 }
 
-function assignment(role: Role, i: CoachInput, now: Date, light: boolean): Pick<DayPlan, 'title' | 'workoutId' | 'strengthId'> {
-  if (role === 'renfo') { const id = renfoSession(i, light); return { title: title(id), strengthId: id }; }
-  const id = role === 'qualite' ? qualityWorkout(i, now, light)
-    : role === 'endurance' ? (light ? 'preset-recup' : 'preset-endurance')
-      : (light ? 'preset-endurance' : 'preset-endurance-longue');
-  return { title: title(id), workoutId: id };
-}
+const lastOf = (acts: Act[], pred: (a: Act) => boolean) => Math.max(0, ...acts.filter(pred).map((a) => Date.parse(a.at)));
 
-function doneOn(i: CoachInput, key: string, role: Role | 'repos'): boolean {
-  const on = (iso: string) => dayKey(new Date(iso)) === key;
-  if (role === 'renfo') return i.strength.some((l) => on(l.startedAt));
-  const bike = i.sessions.some((s) => on(s.startedAt)) || i.outdoor.some((o) => on(o.startedAt));
-  return role === 'repos' ? bike || i.strength.some((l) => on(l.startedAt)) : bike;
-}
-
-/** Les 7 jours (lundi → dimanche) de la semaine de `now`, avec rôle, séance prévue et statut. */
-export function weekPlan(i: CoachInput, now: Date): { weekIndex: number; light: boolean; days: DayPlan[] } {
-  const wi = weekIndex(i.start, now);
-  const light = wi % 4 === 3;
-  const roles = new Map(roleDays(i.days));
-  const today = dayKey(now), startKey = dayKey(i.start);
+/** Semaine allégée : 4e semaine du cycle, ou reprise après une absence de 7 jours ou plus. */
+export function isLightWeek(i: CoachInput, now: Date): boolean {
   const monday = mondayOf(now);
-  const days = Array.from({ length: 7 }, (_, k): DayPlan => {
-    const d = addDays(monday, k);
-    const key = dayKey(d);
-    const planned = key >= startKey ? roles.get(d.getDay()) : undefined;
-    if (!planned) {
-      const extra = doneOn(i, key, 'repos');
-      return { date: key, role: 'repos', title: extra ? 'Séance en plus' : 'Repos', status: extra ? 'fait' : 'repos' };
-    }
-    const a = assignment(planned, i, now, light);
-    const status: DayStatus = doneOn(i, key, planned) ? 'fait' : key < today ? 'manque' : key === today ? 'aujourdhui' : 'a-venir';
-    return { date: key, role: planned, ...a, status };
-  });
-  return { weekIndex: wi, light, days };
+  const wi = Math.max(0, Math.round((monday.getTime() - mondayOf(i.start).getTime()) / (7 * DAY)));
+  if (wi % 4 === 3) return true;
+  const from = dayKey(addDays(monday, -7)), to = dayKey(addDays(monday, 6));
+  return (i.away ?? []).some((a) => a.to >= from && a.to <= to && a.to < dayKey(now)
+    && Math.round((fromKey(a.to).getTime() - fromKey(a.from).getTime()) / DAY) + 1 >= 7);
 }
 
-/** Dernier ressenti noté dans les 7 derniers jours (séances vélo et renfo). */
+/** Ce que la semaine de `now` doit contenir, et ce qui est déjà fait (chaque activité remplit au plus un besoin). */
+export function weekNeeds(i: CoachInput, now: Date): Need[] {
+  const monday = mondayOf(now);
+  const week = Array.from({ length: 7 }, (_, k) => addDays(monday, k));
+  const available = week.filter((d) => isTrainingDay(i, d)).length;
+  if (!available) return [];
+  const acts = activities(i);
+  let bike: NeedKind[];
+  if (isLightWeek(i, now)) {
+    const before = monday.getTime();
+    const lm = lastOf(acts, (a) => a.cat === 'montee' && Date.parse(a.at) < before), lp = lastOf(acts, (a) => a.cat === 'plat' && Date.parse(a.at) < before);
+    bike = [lm <= lp ? 'montee' : 'plat'];
+  } else {
+    bike = ['montee', 'plat', 'longue'];
+    for (const drop of ['longue', 'plat'] as NeedKind[]) if (bike.length > available) bike = bike.filter((k) => k !== drop);
+  }
+  const needs: Need[] = [...bike, 'renfo' as NeedKind].map((kind) => ({ kind, done: false }));
+  const keys = new Set(week.map(dayKey));
+  for (const a of acts) {
+    if (!keys.has(a.key) || a.cat === 'bonus') continue;
+    const n = needs.find((x) => !x.done && x.kind === a.cat);
+    if (n) { n.done = true; n.by = a.label; }
+  }
+  return needs;
+}
+
+export type DayStatus = 'fait' | 'manque' | 'aujourdhui' | 'a-venir' | 'repos' | 'absent';
+export interface DayView { date: string; planned: boolean; status: DayStatus; acts: string[] }
+
+/** Les 7 jours de la semaine, avec ce qui a été fait. */
+export function weekDays(i: CoachInput, now: Date): DayView[] {
+  const acts = activities(i);
+  const today = dayKey(now);
+  return Array.from({ length: 7 }, (_, k) => {
+    const d = addDays(mondayOf(now), k);
+    const key = dayKey(d);
+    const done = acts.filter((a) => a.key === key).map((a) => a.label);
+    const planned = isTrainingDay(i, d);
+    const status: DayStatus = done.length ? 'fait' : isAway(i, key) ? 'absent' : !planned ? 'repos' : key < today ? 'manque' : key === today ? 'aujourdhui' : 'a-venir';
+    return { date: key, planned, status, acts: done };
+  });
+}
+
+/** Calibration à faire : aucun test de FTP depuis 42 jours avant l'activation du coach. */
+export function needsCalibration(i: CoachInput): boolean {
+  const limit = i.start.getTime() - 42 * DAY;
+  return !i.sessions.some((s) => s.workout?.id === 'preset-ftp-ramp' && Date.parse(s.startedAt) >= limit);
+}
+
+export type OptionStatus = 'conseille' | 'possible' | 'deconseille';
+export interface BikeOption { type: BikeType; need?: NeedKind; status: OptionStatus; why?: string }
+export interface BikeAdvice {
+  /** séance conseillée, null = repos */
+  type: BikeType | null;
+  reason: string;
+  options: BikeOption[];
+  calibration: boolean;
+  away: boolean;
+  doneToday: boolean;
+  light: boolean;
+}
+
+/** Type le moins récemment fait parmi une liste. */
+function leastRecent(acts: Act[], types: BikeType[]): BikeType {
+  return [...types].sort((a, b) => lastOf(acts, (x) => x.type === `coach-${a}`) - lastOf(acts, (x) => x.type === `coach-${b}`))[0];
+}
+
+function typeFor(kind: NeedKind, acts: Act[]): BikeType {
+  return kind === 'montee' ? leastRecent(acts, MONTEE_TYPES) : kind === 'plat' ? leastRecent(acts, PLAT_TYPES) : 'longue';
+}
+
+/** Dernier ressenti noté dans les 7 derniers jours. */
 function lastFeeling(i: CoachInput, now: Date): number | null {
   const t = now.getTime();
   const list = [...i.sessions, ...i.strength]
@@ -116,24 +160,85 @@ function lastFeeling(i: CoachInput, now: Date): number | null {
   return list[0]?.feeling ?? null;
 }
 
-/** Séance d'aujourd'hui, adaptée à la fatigue, aux efforts récents et au ressenti ; `adapted` explique le changement. */
-export function todayPlan(i: CoachInput, now: Date): DayPlan & { adapted?: string } {
-  const day = weekPlan(i, now).days.find((d) => d.date === dayKey(now))!;
-  if (day.role === 'repos' || day.status === 'fait') return day;
+const extrasOf = (i: CoachInput): ExtraLoad[] => [...i.outdoor, ...strengthExtras(i.strength)];
+
+/** Séance de vélo conseillée aujourd'hui, et tout ce qui reste possible (avec la raison). */
+export function recommendBike(i: CoachInput, now: Date): BikeAdvice {
+  const key = dayKey(now);
+  const acts = activities(i);
+  const light = isLightWeek(i, now);
+  const needs = weekNeeds(i, now);
+  const remaining = needs.filter((n) => !n.done && n.kind !== 'renfo').map((n) => n.kind);
+  const calibration = needsCalibration(i);
+  const options: BikeOption[] = [
+    ...(calibration ? [{ type: 'ramp' as BikeType, need: 'montee' as NeedKind, status: 'possible' as OptionStatus }] : []),
+    ...remaining.map((k) => ({ type: typeFor(k, acts), need: k, status: 'possible' as OptionStatus })),
+    { type: 'endurance', status: 'possible' },
+    { type: 'recup', status: 'possible' },
+  ];
+  const set = (type: BikeType | null, reason: string, extra: Partial<BikeAdvice> = {}): BikeAdvice => {
+    for (const o of options) if (o.type === type && o.status === 'possible') o.status = 'conseille';
+    return { type, reason, options, calibration, away: false, doneToday: false, light, ...extra };
+  };
+  const yesterday = acts.filter((a) => a.bike && a.key === dayKey(addDays(now, -1))).map((a) => a.label)[0];
+  const prefix = yesterday ? `Hier : ${yesterday}. ` : '';
+
+  if (isAway(i, key)) return set(null, 'Absence prévue : bonne pause, le plan reprend à ton retour.', { away: true });
+  if (acts.some((a) => a.bike && a.key === key)) return set(null, 'Vélo fait aujourd\'hui, bravo. Récupère bien.', { doneToday: true });
+
   const extras = extrasOf(i);
   const tsb = freshness(i.sessions, i.ftp, now, extras);
-  if (tsb < -25) {
-    return { ...day, title: 'Repos', workoutId: undefined, strengthId: undefined, adapted: `Beaucoup de fatigue accumulée (fraîcheur ${Math.round(tsb)}) : repos aujourd'hui, le plan reprend ensuite.` };
+  const hard = hadHardEffort(i.sessions, i.ftp, now, extras);
+  const feel = lastFeeling(i, now);
+  const tired = tsb < -25;
+  for (const o of options) {
+    const key = o.need === 'montee' || o.need === 'plat' || o.type === 'ramp';
+    if (tired && o.type !== 'recup') { o.status = 'deconseille'; o.why = 'beaucoup de fatigue accumulée'; }
+    else if (key && hard) { o.status = 'deconseille'; o.why = 'effort intense hier ou aujourd\'hui'; }
+    else if (key && feel != null && feel >= 9) { o.status = 'deconseille'; o.why = `dernier ressenti ${feel}/10`; }
   }
-  if (day.role !== 'qualite') return day;
-  if (hadHardEffort(i.sessions, i.ftp, now, extras)) {
-    return { ...day, workoutId: 'preset-endurance', title: title('preset-endurance'), adapted: 'Effort intense hier ou aujourd\'hui : endurance à la place de la séance de qualité.' };
+
+  if (tired) return set(null, `Beaucoup de fatigue accumulée (fraîcheur ${Math.round(tsb)}) : repos, ou récupération très facile.`);
+  if (!isTrainingDay(i, now)) return set(null, `${prefix}Pas prévu aujourd'hui : repos conseillé. Tu peux quand même rouler si tu en as envie.`);
+  if (calibration && !hard) return set('ramp', 'Calibration : ce test fixe ta FTP, et donc toutes les cibles des séances suivantes.');
+
+  const weekendDay = now.getDay() === 6 || now.getDay() === 0;
+  const daysLeft = Array.from({ length: 7 }, (_, k) => addDays(mondayOf(now), k)).filter((d) => dayKey(d) >= key && isTrainingDay(i, d)).length;
+  const urgent = remaining.length >= daysLeft && remaining.length > 0;
+  if (!remaining.length) return set('endurance', `${prefix}Semaine vélo complète, bravo. En bonus : endurance facile, ou repos.`);
+  if (hard || (feel != null && feel >= 9)) {
+    const why = hard ? 'effort intense récent' : `dernier ressenti ${feel}/10`;
+    if (remaining.includes('longue') && (weekendDay || urgent)) return set('longue', `${prefix}Après un ${why} : sortie longue tranquille, sans forcer.`);
+    return set('endurance', `${prefix}Après un ${why} : endurance facile, la séance clé attendra un jour plus frais.`);
   }
-  const f = lastFeeling(i, now);
-  if (f != null && f >= 9) {
-    return { ...day, workoutId: 'preset-tempo', title: title('preset-tempo'), adapted: `Ressenti de ${f}/10 la dernière fois : séance allégée en tempo.` };
+  if (urgent) {
+    const k = (['montee', 'plat', 'longue'] as NeedKind[]).find((x) => remaining.includes(x))!;
+    return set(typeFor(k, acts), `${prefix}Il reste ${remaining.length} séance${remaining.length > 1 ? 's' : ''} pour ${daysLeft} jour${daysLeft > 1 ? 's' : ''} : on fait la plus importante, ${NEED_LABELS[k].toLowerCase()}.`);
   }
-  return day;
+  if (weekendDay && remaining.includes('longue')) return set('longue', `${prefix}Le week-end est idéal pour la sortie longue.`);
+  const keys = remaining.filter((k) => k === 'montee' || k === 'plat');
+  if (keys.length) {
+    const k = keys[0]; // montée d'abord dans la semaine, puis plat
+    const t = typeFor(k, acts);
+    return set(t, `${prefix}${NEED_LABELS[k]} : ${BIKE_TYPES[t].what}`);
+  }
+  return set('endurance', `${prefix}La sortie longue est gardée pour le week-end : aujourd'hui, endurance facile.`);
+}
+
+export interface RenfoAdvice { sessionId: string; reason: string; doneToday: boolean; away: boolean }
+
+/** Renfo conseillé aujourd'hui. */
+export function recommendRenfo(i: CoachInput, now: Date): RenfoAdvice {
+  const key = dayKey(now);
+  const acts = activities(i);
+  const away = isAway(i, key);
+  const doneToday = acts.some((a) => a.cat === 'renfo' && a.key === key);
+  const need = weekNeeds(i, now).find((n) => n.kind === 'renfo');
+  if (freshness(i.sessions, i.ftp, now, extrasOf(i)) < -25) return { sessionId: 'renfo-mobilite', reason: 'Beaucoup de fatigue : mobilité douce seulement.', doneToday, away };
+  if (!need || need.done) return { sessionId: 'renfo-mobilite', reason: need?.done ? 'Renfo de la semaine fait : mobilité en bonus si tu veux.' : 'Mobilité en bonus.', doneToday, away };
+  if (isLightWeek(i, now)) return { sessionId: 'renfo-express', reason: 'Semaine allégée : un renfo court suffit.', doneToday, away };
+  const id = [...RENFO_ROTATION].sort((a, b) => lastOf(acts, (x) => x.type === a) - lastOf(acts, (x) => x.type === b))[0];
+  return { sessionId: id, reason: 'Le renfo de la semaine est à faire : tu peux l\'ajouter à ta séance de vélo.', doneToday, away };
 }
 
 export interface WeekReview { done: number; planned: number; load: number; ctlDelta: number; advice: string; light: boolean }
@@ -142,24 +247,22 @@ export interface WeekReview { done: number; planned: number; load: number; ctlDe
 export function weekReview(i: CoachInput, now: Date): WeekReview | null {
   const lastSunday = addDays(mondayOf(now), -1);
   if (dayKey(lastSunday) < dayKey(i.start)) return null;
-  const prev = weekPlan(i, lastSunday);
-  const trainingDays = prev.days.filter((d) => d.role !== 'repos');
-  const planned = trainingDays.length;
-  const done = trainingDays.filter((d) => d.status === 'fait').length;
-  const keys = new Set(prev.days.map((d) => d.date));
+  const needs = weekNeeds(i, lastSunday);
+  const planned = needs.length, done = needs.filter((n) => n.done).length;
+  const keys = new Set(Array.from({ length: 7 }, (_, k) => dayKey(addDays(mondayOf(lastSunday), k))));
   const inWeek = (iso: string) => keys.has(dayKey(new Date(iso)));
   const extras = extrasOf(i);
   const load = i.sessions.filter((s) => inWeek(s.startedAt)).reduce((a, s) => a + sessionLoad(s, i.ftp), 0)
     + extras.filter((e) => inWeek(e.startedAt)).reduce((a, e) => a + e.load, 0);
-  const series = fitnessSeries(extraDaily(dailyLoads(i.sessions, i.ftp), extras), addDays(lastSunday, -7), addDays(lastSunday, 0));
+  const series = fitnessSeries(extraDaily(dailyLoads(i.sessions, i.ftp), extras), addDays(lastSunday, -7), lastSunday);
   const ctlDelta = series.length > 1 ? Math.round(series[series.length - 1].ctl - series[0].ctl) : 0;
-  const light = weekIndex(i.start, now) % 4 === 3;
+  const light = isLightWeek(i, now);
   const advice = light
     ? 'Cette semaine est allégée : on récupère pour mieux progresser ensuite.'
     : done >= planned
-      ? 'Toutes les séances faites, bravo. On continue la progression.'
+      ? 'Tout le contenu de la semaine est fait, bravo. On continue la progression.'
       : done < planned / 2
-        ? 'Semaine difficile à caser : l\'essentiel est la régularité, vise au moins 3 séances cette semaine.'
-        : 'Bonne semaine. Si une séance saute, ne la rattrape pas : reprends simplement le plan.';
+        ? 'Semaine difficile à caser : l\'essentiel est la régularité. Commence par la séance clé conseillée.'
+        : 'Bonne semaine. Ce qui n\'a pas été fait n\'est pas à rattraper : on repart sur la nouvelle semaine.';
   return { done, planned, load, ctlDelta, advice, light };
 }
