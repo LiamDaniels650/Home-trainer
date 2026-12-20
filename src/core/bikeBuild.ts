@@ -33,12 +33,24 @@ export function fmtMinutes(m: number): string {
 }
 
 /** Bloc principal d'efforts : la plus longue répétition qui permet le minimum de répétitions. */
-function intervals(t: BikeType, iv: Intervals, M: number, light: boolean): { steps: WorkoutStep[]; used: number; short: boolean } {
+function intervals(t: BikeType, iv: Intervals, M: number, light: boolean, cap?: number): { steps: WorkoutStep[]; used: number; short: boolean } {
   const nMax = light ? Math.max(iv.nMin, iv.nMax - 1) : iv.nMax;
   let pick: { w: number; r: number; n: number } | null = null;
-  for (const [w, r] of iv.reps) {
-    const n = Math.min(nMax, Math.floor((M + r) / (w + r)));
-    if (n >= iv.nMin) { pick = { w, r, n }; break; }
+  if (cap == null) {
+    for (const [w, r] of iv.reps) {
+      const n = Math.min(nMax, Math.floor((M + r) / (w + r)));
+      if (n >= iv.nMin) { pick = { w, r, n }; break; }
+    }
+  } else {
+    // palier : le plus grand temps d'effort sous le plafond (à égalité, la répétition la plus longue)
+    const fits: { w: number; r: number; n: number }[] = [];
+    for (const [w, r] of iv.reps) for (let n = iv.nMin; n <= nMax; n++) if (n * w + (n - 1) * r <= M) fits.push({ w, r, n });
+    const under = fits.filter((f) => f.n * f.w <= cap);
+    const pool = under.length ? under : fits.filter((f) => f.n === iv.nMin);
+    for (const f of pool) {
+      const better = !pick || (under.length ? f.n * f.w > pick.n * pick.w : f.n * f.w < pick.n * pick.w) || (f.n * f.w === pick.n * pick.w && f.w > pick.w);
+      if (better) pick = f;
+    }
   }
   const short = !pick;
   if (!pick) {
@@ -50,21 +62,29 @@ function intervals(t: BikeType, iv: Intervals, M: number, light: boolean): { ste
   for (let i = 0; i < n; i++) {
     if (i > 0) steps.push(s(r, 'rest', iv.restPct));
     if (t === 'sursous') for (let k = 0; k < w / 4; k++) steps.push(s(2, 'work', 105), s(2, 'work', 90));
-    else steps.push(s(w, 'work', iv.pct));
+    else steps.push({ ...s(w, 'work', iv.pct), ...(t === 'force' ? { lowCadence: true } : {}) });
   }
   return { steps, used: n * w + (n - 1) * r, short };
 }
 
 /** Séance du type demandé, d'une durée totale de `minutes` (le test de FTP garde sa durée). */
-export function buildBikeWorkout(type: BikeType, minutes: number, light = false): Workout & { short: boolean } {
+/** Temps d'effort maximal (min) d'un palier : base × 1,12^(palier − 1). */
+export const STAGE_BASE: Partial<Record<BikeType, number>> = { seuil: 24, force: 24, sursous: 16, vo2: 12, sweetspot: 30, 'tempo-long': 30, accel: 6 };
+export const MAX_STAGE = 8;
+export function stageCap(type: BikeType, stage: number): number {
+  return Math.round((STAGE_BASE[type] ?? 0) * 1.12 ** (stage - 1));
+}
+
+export function buildBikeWorkout(type: BikeType, minutes: number, light = false, stage?: number): Workout & { short: boolean; stage?: number; cap?: number } {
   if (type === 'ramp') return { ...PRESETS.find((p) => p.id === 'preset-ftp-ramp')!, short: false };
   const info = BIKE_TYPES[type];
+  const cap = stage != null && info.intervals ? stageCap(type, stage) : undefined;
   const W = minutes <= 30 ? 8 : 10, C = minutes <= 30 ? 4 : 5;
   const M = minutes - W - C;
   let main: WorkoutStep[];
   let warm = W, short = false;
   if (info.intervals) {
-    const r = intervals(type, info.intervals, M, light);
+    const r = intervals(type, info.intervals, M, light, cap);
     short = r.short;
     const left = M - r.used;
     const extra = Math.min(5, left);
@@ -82,7 +102,7 @@ export function buildBikeWorkout(type: BikeType, minutes: number, light = false)
   // arrondis à la seconde : le total doit tomber juste
   const diff = minutes * 60 - steps.reduce((a, x) => a + x.durationS, 0);
   steps[0] = { ...steps[0], durationS: steps[0].durationS + diff };
-  return { id: `coach-${type}`, name: `${info.name} ${fmtMinutes(minutes)}`, steps, short };
+  return { id: `coach-${type}`, name: `${info.name} ${fmtMinutes(minutes)}`, steps, short, ...(cap != null ? { stage, cap } : {}) };
 }
 
 const PRESET_CATEGORY: Record<string, Category> = {

@@ -137,6 +137,8 @@ export interface WorkoutStep {
   kind: StepKind;
   /** cible en % de la FTP */
   pct: number;
+  /** effort à cadence basse (60-70 tr/min), manette dure */
+  lowCadence?: boolean;
 }
 
 export interface Workout {

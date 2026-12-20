@@ -64,3 +64,28 @@ test('catégories, y compris les séances d\'avant le coach', () => {
   expect(categoryOfWorkoutId('ma-seance')).toBeNull();
   expect(categoryOfWorkoutId(undefined)).toBeNull();
 });
+
+describe('paliers', () => {
+  test('palier 1 : effort total plafonné, le reste en endurance', () => {
+    const w = buildBikeWorkout('seuil', 60, false, 1);
+    expect(works(w, 97).map((s) => s.durationS)).toEqual([720, 720]);
+    expect(total(w)).toBe(3600);
+    expect(w.stage).toBe(1);
+    expect(w.cap).toBe(24);
+  });
+  test('palier 8 : comme sans palier', () => {
+    expect(works(buildBikeWorkout('seuil', 60, false, 8), 97).map((s) => s.durationS)).toEqual([1200, 1200]);
+  });
+  test('total exact pour chaque type, palier et durée', () => {
+    for (const t of Object.keys(BIKE_TYPES) as BikeType[]) {
+      if (t === 'ramp') continue;
+      for (const m of DURATIONS) for (const st of [1, 4, 8]) expect(total(buildBikeWorkout(t, m, false, st)), `${t} ${m} ${st}`).toBe(m * 60);
+    }
+  });
+  test('force : efforts en cadence basse', () => {
+    const w = buildBikeWorkout('force', 60, false, 2);
+    expect(works(w, 88).length).toBeGreaterThanOrEqual(2);
+    expect(works(w, 88).every((s) => s.lowCadence)).toBe(true);
+    expect(w.steps.filter((s) => s.pct !== 88).some((s) => s.lowCadence)).toBe(false);
+  });
+});
