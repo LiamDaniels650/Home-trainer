@@ -1,3 +1,4 @@
+import { referenceSpeed, workoutLevel } from '../src/core/workout';
 import { describe, expect, test } from 'vitest';
 import { estimatePower } from '../src/core/power';
 import {
@@ -73,4 +74,26 @@ test('séances prêtes à l\'emploi valides', () => {
     expect(new Set(PRESETS.map((p) => p.id)).size).toBe(PRESETS.length);
     for (const s of w.steps) { expect(s.durationS).toBeGreaterThan(0); expect(s.pct).toBeGreaterThan(0); }
   }
+});
+
+describe('manette conseillée pendant une séance guidée', () => {
+  const vref = referenceSpeed(200, 3);
+  test('vitesse de référence : 75 % de la FTP au niveau habituel', () => {
+    expect(vref).toBeCloseTo(speedForPower(150, 3), 5);
+  });
+  test('cible tenable au niveau actuel : on garde le niveau', () => {
+    expect(workoutLevel(160, 3, vref, false)).toBe(3);
+  });
+  test('cible bien plus forte : niveau plus dur, vitesse proche de la référence', () => {
+    const l = workoutLevel(320, 3, vref, false);
+    expect(l).toBeGreaterThan(3);
+    expect(speedForPower(320, l)).toBeLessThanOrEqual(vref * 1.25);
+  });
+  test('cadence basse : manette plus dure qu\'en cadence normale', () => {
+    expect(workoutLevel(176, 3, vref, true)).toBeGreaterThan(workoutLevel(176, 3, vref, false));
+  });
+  test('toujours entre 1 et 8', () => {
+    expect(workoutLevel(2000, 3, vref, true)).toBeLessThanOrEqual(8);
+    expect(workoutLevel(20, 8, vref, false)).toBeGreaterThanOrEqual(1);
+  });
 });

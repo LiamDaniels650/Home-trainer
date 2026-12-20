@@ -92,3 +92,24 @@ export const PRESETS: Workout[] = [
     st(2, 'work', 100), st(2, 'rest', 50), st(1, 'work', 90), st(1, 'rest', 50),
     st(5, 'cooldown', 50)] },
 ];
+
+/** Vitesse de référence (km/h) : celle de 75 % de la FTP au niveau de manette habituel. */
+export function referenceSpeed(ftp: number, baseLevel: number, calib = 1, offsetN = 0): number {
+  return speedForPower(0.75 * ftp, baseLevel, calib, offsetN);
+}
+
+/**
+ * Niveau de manette conseillé pour un effort : on garde le niveau actuel tant que la vitesse à tenir reste dans
+ * [0,8 ; 1,25] × la référence (× 0,75 en cadence basse) ; sinon le niveau dont la vitesse est la plus proche.
+ */
+export function workoutLevel(targetW: number, current: number, vref: number, lowCadence: boolean, calib = 1, offsetN = 0): number {
+  const ref = lowCadence ? vref * 0.75 : vref;
+  const v = speedForPower(targetW, current, calib, offsetN);
+  if (v >= 0.8 * ref && v <= 1.25 * ref) return current;
+  let best = current, gap = Infinity;
+  for (let l = 1; l <= 8; l++) {
+    const d = Math.abs(speedForPower(targetW, l, calib, offsetN) - ref);
+    if (d < gap - 1e-9) { gap = d; best = l; }
+  }
+  return best;
+}

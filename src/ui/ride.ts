@@ -6,6 +6,8 @@ import { stepAt, type StepPosition } from '../core/workout';
 import { Announcer } from '../core/announce';
 import { ADVICE_LOOKAHEAD_M, adviseLevel, gradeAt } from '../core/gpx';
 import { speedForPower } from '../core/power';
+import { referenceSpeed, targetWatts, workoutLevel } from '../core/workout';
+import type { WorkoutStep } from '../core/types';
 import { speak, stopSpeech } from '../io/speech';
 import { beep } from '../io/audio';
 import { getSensors, type SensorKind, type SensorState } from '../io/ble';
@@ -17,6 +19,8 @@ const CRANK_STALE_MS = 5000;
 const DRAFT_EVERY_S = 5;
 
 export interface RideView {
+  /** niveau de manette conseillé pour l'étape d'effort en cours (null = garder) */
+  stepLevel: number | null;
   elapsedS: number;
   distanceM: number;
   speed: number;
@@ -123,6 +127,14 @@ export class RideController {
     if (a !== this.advice) { this.advice = a; this.adviceAt = now; }
   }
 
+  /** Niveau de manette conseillé pour une étape d'effort (null pour les autres étapes : on garde le niveau). */
+  private levelFor(st: WorkoutStep): number | null {
+    if (st.kind !== 'work') return null;
+    const r = this.recorder;
+    const vref = referenceSpeed(r.ftp, this.baseLevel, this.calib, r.offsetN);
+    return workoutLevel(targetWatts(st.pct, r.ftp), r.currentLevel, vref, !!st.lowCadence, this.calib, r.offsetN);
+  }
+
   private announce() {
     if (!this.announcer) return;
     const r = this.recorder, rs = r.routeState;
@@ -130,7 +142,9 @@ export class RideController {
       elapsedS: r.elapsedS,
       steps: r.workout?.steps ?? null,
       ftp: r.ftp,
-      speedForTarget: (w) => speedForPower(w, r.currentLevel, this.calib, r.offsetN),
+      speedForTarget: (w, lvl) => speedForPower(w, lvl ?? r.currentLevel, this.calib, r.offsetN),
+      level: r.currentLevel,
+      levelFor: (st) => this.levelFor(st),
       routeAdvice: r.route && rs ? { level: this.advice ?? r.currentLevel, grade: gradeAt(r.route, rs.distM, ADVICE_LOOKAHEAD_M), done: rs.done } : null,
       distM: r.distanceM,
       avgPower: this.powerN ? Math.round(this.powerSum / this.powerN) : 0,
@@ -194,6 +208,7 @@ export class RideController {
       offsetN: this.recorder.offsetN,
       cadence: this.last?.cad ?? null,
       routeAdvice: this.advice,
+      stepLevel: (() => { const w = this.recorder.workout; const p = w ? stepAt(w.steps, this.recorder.elapsedS) : null; return p ? this.levelFor(p.step) : null; })(),
       hrContactLost: this.hrContactLost && now - this.hrAt < HR_STALE_MS,
     };
   }

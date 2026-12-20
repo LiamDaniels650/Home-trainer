@@ -59,7 +59,8 @@ function WorkoutPanel({ v, steps, name }: { v: RideView; steps: import('../core/
   const pos = v.step;
   if (!pos) return null;
   const target = targetWatts(pos.step.pct, v.ftp);
-  const speed = speedForPower(target, v.level, v.calib, v.offsetN);
+  const lvl = v.stepLevel ?? v.level;
+  const speed = speedForPower(target, lvl, v.calib, v.offsetN);
   const status = v.power > 0 ? powerStatus(v.power, target) : 'low';
   const hint = v.paused || v.autoPaused ? 'En pause' : status === 'ok' ? 'Dans la cible' : status === 'low' ? 'Accélère' : 'Ralentis';
   return (
@@ -72,6 +73,12 @@ function WorkoutPanel({ v, steps, name }: { v: RideView; steps: import('../core/
         <span>Cible <b>{target} W</b> <span class="muted small">{pos.step.pct}% FTP</span></span>
         <span>Vise <b>{fmtNum(speed)}</b> km/h</span>
       </div>
+      {(v.stepLevel != null || pos.step.lowCadence) && (
+        <div class={'wk-level small' + (lvl !== v.level ? ' change' : '')}>
+          {v.stepLevel != null && (lvl !== v.level ? <>Passe la manette sur <b>{lvl}</b></> : <>Manette : <b>{lvl}</b></>)}
+          {pos.step.lowCadence && <span>{v.stepLevel != null ? ' · ' : ''}Cadence basse, 60 à 70</span>}
+        </div>
+      )}
       <div class={'small ' + (v.paused || v.autoPaused ? 'muted' : 'st-' + status)} style="margin-top:4px;font-weight:600">{hint}{!(v.paused || v.autoPaused) && ` (${v.power} W)`}</div>
       <div style="margin-top:8px"><WorkoutProfile steps={steps} current={pos.index} height={30} /></div>
       {pos.next && <div class="small muted" style="margin-top:6px">Ensuite : {KIND_LABELS[pos.next.kind]} {fmtDuration(pos.next.durationS)} à {targetWatts(pos.next.pct, v.ftp)} W</div>}

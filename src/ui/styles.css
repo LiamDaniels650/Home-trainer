@@ -327,3 +327,5 @@ textarea {
 .option-row { display: flex; width: 100%; gap: 10px; align-items: center; margin: 0; padding: 10px 4px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--ink); font-size: 15px; }
 .option-row.on { background: var(--accent-soft); }
 .option-row .badge { white-space: nowrap; }
+.wk-level { margin-top: 6px; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); }
+.wk-level.change { background: var(--accent-soft); color: var(--accent); font-weight: 600; }

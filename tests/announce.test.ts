@@ -69,3 +69,17 @@ describe('quand parler', () => {
     expect(t(5, true, false)).toEqual(['Contact de la ceinture perdu.']);
   });
 });
+
+describe('manette et cadence dans les annonces', () => {
+  test('changer de niveau : dit le niveau', () => {
+    expect(stepPhrase({ durationS: 600, kind: 'work', pct: 97 }, 200, 28, 5)).toBe('Effort, 10 minutes, 194 watts. Passe au niveau 5. Vise 28 kilomètres-heure.');
+  });
+  test('effort en cadence basse', () => {
+    expect(stepPhrase({ durationS: 600, kind: 'work', pct: 88, lowCadence: true }, 200, 0)).toBe('Effort, 10 minutes, 176 watts. Cadence basse, 60 à 70.');
+  });
+  test('l\'annonceur utilise le niveau conseillé', () => {
+    const a = new Announcer({ intervalMin: 0 });
+    const out = a.tick({ ...base, elapsedS: 60, steps, routeAdvice: null, level: 3, levelFor: (st) => (st.kind === 'work' ? 6 : null), speedForTarget: (_w, lvl) => (lvl === 6 ? 25 : 30) });
+    expect(out[0]).toBe('Effort, 30 secondes, 200 watts. Passe au niveau 6. Vise 25 kilomètres-heure.');
+  });
+});

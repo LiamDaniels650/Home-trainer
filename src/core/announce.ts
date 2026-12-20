@@ -15,9 +15,12 @@ export function durationWords(s: number): string {
   return r ? `${mins} ${r}` : mins;
 }
 
-export function stepPhrase(step: WorkoutStep, ftp: number, speedKmh: number): string {
-  const base = `${KIND_LABELS[step.kind]}, ${durationWords(step.durationS)}, ${targetWatts(step.pct, ftp)} watts.`;
-  return speedKmh > 0 ? `${base} Vise ${num(speedKmh)} kilomètres-heure.` : base;
+/** `level` : niveau de manette à prendre pour cette étape (absent = garder le niveau actuel). */
+export function stepPhrase(step: WorkoutStep, ftp: number, speedKmh: number, level?: number): string {
+  let out = `${KIND_LABELS[step.kind]}, ${durationWords(step.durationS)}, ${targetWatts(step.pct, ftp)} watts.`;
+  if (level != null) out += ` Passe au niveau ${level}.`;
+  if (step.lowCadence) out += ' Cadence basse, 60 à 70.';
+  return speedKmh > 0 ? `${out} Vise ${num(speedKmh)} kilomètres-heure.` : out;
 }
 
 export function routePhrase(gradePct: number, level: number): string {
@@ -38,8 +41,11 @@ export interface AnnounceState {
   elapsedS: number;
   steps: WorkoutStep[] | null;
   ftp: number;
-  /** vitesse à tenir (km/h) pour une puissance cible au niveau actuel */
-  speedForTarget: (watts: number) => number;
+  /** vitesse à tenir (km/h) pour une puissance cible au niveau donné (absent = niveau actuel) */
+  speedForTarget: (watts: number, level?: number) => number;
+  /** niveau de manette actuel, et niveau conseillé pour une étape (null = garder) */
+  level?: number;
+  levelFor?: (step: WorkoutStep) => number | null;
   routeAdvice: { level: number; grade: number; done: boolean } | null;
   distM: number;
   avgPower: number;
@@ -66,7 +72,9 @@ export class Announcer {
       const pos = stepAt(s.steps, s.elapsedS);
       if (pos && pos.index !== this.lastStep) {
         this.lastStep = pos.index;
-        out.push(stepPhrase(pos.step, s.ftp, s.speedForTarget(targetWatts(pos.step.pct, s.ftp))));
+        const lvl = s.levelFor?.(pos.step) ?? null;
+        const change = lvl != null && lvl !== s.level ? lvl : undefined;
+        out.push(stepPhrase(pos.step, s.ftp, s.speedForTarget(targetWatts(pos.step.pct, s.ftp), change), change));
       } else if (pos && pos.next && pos.remainingS === 10 && !this.warned.has(pos.index)) {
         this.warned.add(pos.index);
         out.push(`Dans 10 secondes : ${KIND_LABELS[pos.next.kind].toLowerCase()}.`);

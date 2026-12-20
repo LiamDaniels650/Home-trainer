@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { BIKE_TYPES, DURATIONS, buildBikeWorkout, categoryOfWorkoutId, type BikeType } from '../src/core/bikeBuild';
 
 const total = (w: { steps: { durationS: number }[] }) => w.steps.reduce((a, s) => a + s.durationS, 0);
-const works = (w: { steps: { kind: string; pct: number; durationS: number }[] }, pct: number) => w.steps.filter((s) => s.kind === 'work' && s.pct === pct);
+const works = (w: { steps: { kind: string; pct: number; durationS: number; lowCadence?: boolean }[] }, pct: number) => w.steps.filter((s) => s.kind === 'work' && s.pct === pct);
 
 describe('durée choisie', () => {
   test('la durée totale est exactement celle choisie, pour chaque type', () => {
