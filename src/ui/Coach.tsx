@@ -16,6 +16,7 @@ import { Back, Stat } from './kit';
 import { setPendingWorkout, activeRide } from './ride';
 import { useOutdoorSync } from './outdoor';
 import { WorkoutProfile } from './WorkoutProfile';
+import { AiChatLink, AiWeekCard } from './Ai';
 
 const DAY_NAMES = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -359,6 +360,8 @@ export function Coach() {
         </div>
       )}
       <TodayCoachCard input={input} onChange={reload} />
+      <AiChatLink />
+      <AiWeekCard />
 
       <div class="row" style="align-items:baseline;margin-top:18px">
         <h2 style="margin:0">Cette semaine</h2>

@@ -111,7 +111,9 @@ export async function getSession(id: string): Promise<Session | undefined> {
 }
 
 export async function deleteSession(id: string): Promise<void> {
-  await (await db()).delete('sessions', id);
+  const d = await db();
+  await d.delete('sessions', id);
+  await d.delete('kv', 'ai:note:' + id);
 }
 
 /** Séances de renforcement faites, de la plus récente à la plus ancienne. */
@@ -385,4 +387,37 @@ export function updateSettings(change: (current: Settings) => Partial<Settings>)
   });
   settingsQueue = run.catch(() => undefined);
   return run;
+}
+
+/** Coach IA : clé OpenRouter et modèle, gardés à part des réglages (jamais dans les sauvegardes exportées). */
+export interface AiConfig { key: string; model: string }
+
+export async function getAiConfig(): Promise<AiConfig | null> {
+  return ((await (await db()).get('kv', 'ai')) as AiConfig | undefined) ?? null;
+}
+
+export async function saveAiConfig(c: AiConfig | null): Promise<void> {
+  const d = await db();
+  if (c) await d.put('kv', c, 'ai');
+  else await d.delete('kv', 'ai');
+}
+
+/** Texte IA gardé en cache (analyse d'une séance, bilan d'une semaine, conversation). */
+export async function getAiText<T>(id: string): Promise<T | null> {
+  return ((await (await db()).get('kv', 'ai:' + id)) as T | undefined) ?? null;
+}
+
+export async function saveAiText<T>(id: string, v: T | null): Promise<void> {
+  const d = await db();
+  if (v == null) await d.delete('kv', 'ai:' + id);
+  else await d.put('kv', v, 'ai:' + id);
+}
+
+/** Demandes IA envoyées aujourd'hui (repère pour la limite gratuite de 50 par jour). */
+export async function aiCountToday(day: string, add = 0): Promise<number> {
+  const d = await db();
+  const cur = (await d.get('kv', 'ai-count')) as { day: string; n: number } | undefined;
+  const n = (cur?.day === day ? cur.n : 0) + add;
+  if (add) await d.put('kv', { day, n }, 'ai-count');
+  return n;
 }

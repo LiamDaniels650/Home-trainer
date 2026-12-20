@@ -14,6 +14,7 @@ import { stepPhrase } from '../core/announce';
 import { personalRecords } from '../core/stats';
 import { suggestFtp } from '../core/workout';
 import { ConfirmButton } from './ConfirmButton';
+import { AiSettings } from './Ai';
 
 function OfflineLine() {
   const [, force] = useState(0);
@@ -187,6 +188,9 @@ export function SettingsScreen({ notice }: { notice?: string }) {
           </>
         )}
       </div>
+
+      <h2>Coach IA</h2>
+      <AiSettings />
 
       <h2>Hors ligne</h2>
       <div class="card"><OfflineLine /></div>

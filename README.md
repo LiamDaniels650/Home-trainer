@@ -128,6 +128,20 @@ compté comme manqué, et la semaine s'adapte. Le lundi et le mardi, un bilan de
 - **Manette** : pendant une séance guidée, l'app dit quand changer le niveau de la manette (« Passe au niveau 6 ») et
   annonce les efforts en cadence basse.
 
+## Coach IA (gratuit, facultatif)
+
+Analyse d'une séance, bilan du lundi et questions au coach, avec les modèles **gratuits** d'OpenRouter.
+
+1. Sur openrouter.ai, crée un compte puis une clé (Keys). Pas besoin d'acheter de crédits.
+2. Dans Réglages → Coach IA, colle la clé : elle est vérifiée puis gardée **uniquement sur l'iPhone** (jamais dans le code ni dans les sauvegardes exportées).
+3. Modèle : `openrouter/free` (choisit seul un modèle gratuit) ou un nom finissant par `:free`. Les modèles payants sont refusés : rien ne peut être facturé.
+
+Où le trouver : bouton « Analyser la séance » dans le détail d'une activité, « Bilan de la semaine » et « Parler au coach IA » sur l'écran du coach.
+
+Limites : environ 50 demandes par jour sans crédits (compteur dans la conversation), et les modèles gratuits sont parfois saturés : l'app réessaie puis passe par le routeur gratuit. Le plan du coach reste celui de l'app ; l'IA l'explique et le commente.
+
+Confidentialité : seulement quand tu touches un bouton IA, tes chiffres d'entraînement des 14 derniers jours et ta question partent chez OpenRouter et le fournisseur du modèle. Certains fournisseurs gratuits gardent ces textes : tu peux les exclure sur openrouter.ai → Settings → Privacy.
+
 ## Montées et watts par kilo
 
 Réglages → « Ton poids » : le Profil affiche tes **W/kg** (au seuil et sur tes records) et la progression de tes

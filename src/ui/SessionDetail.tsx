@@ -18,6 +18,7 @@ import { RouteProfile, RouteTrace } from './RouteViews';
 import { ReviewCard } from './ReviewCard';
 import { EffortsCard, FtpProposal } from './EffortsCard';
 import { feelingLabel } from '../core/review';
+import { AiSessionCard } from './Ai';
 
 const BEST_LABELS = { '5': '5 s', '60': '1 min', '300': '5 min', '1200': '20 min' } as const;
 
@@ -90,6 +91,7 @@ export function SessionDetail({ id, actions }: { id: string; actions?: (s: impor
       )}
 
       {all && <EffortsCard session={session} all={all} />}
+      {all && <AiSessionCard session={session} all={all} ftp={ftp} />}
       {settings && <FtpProposal session={session} settings={settings} onSaved={reloadSettings} />}
 
       {actions?.(session, reload)}

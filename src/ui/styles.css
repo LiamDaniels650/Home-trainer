@@ -397,3 +397,21 @@ h2 { font-family: var(--num); font-size: 21px; font-weight: 700; margin: 26px 0 
 .hello { margin-bottom: 10px; }
 :root.cockpit button.danger { background: #d63a3a; border-color: #d63a3a; }
 .coach-part + .coach-part .activity-title { font-size: 22px; }
+
+/* coach IA */
+.ai-card { border-top: 3px solid var(--accent); }
+.ai-card .card-title .icon, .ai-link .icon { vertical-align: -3px; }
+.ai-text { margin: 8px 0 0; line-height: 1.5; font-size: 15px; }
+.ai-meta { margin-top: 10px; }
+.ai-link { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+.chat { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.bubble { max-width: 88%; padding: 10px 12px; border-radius: 14px; line-height: 1.45; font-size: 15px; white-space: pre-wrap; }
+.bubble .ai-text:first-child { margin-top: 0; }
+.bubble.me { align-self: flex-end; background: var(--accent); color: var(--on-accent); border-bottom-right-radius: 4px; }
+.bubble.ai { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.quick button { margin: 0; text-align: left; }
+.chat-input { display: flex; gap: 8px; align-items: flex-end; position: sticky; bottom: 8px; background: var(--page); padding-top: 6px; }
+.chat-input textarea { flex: 1; min-height: 48px; }
+.chat-input button { margin: 0; padding: 12px 14px; }
+.chat-input button .icon { margin: 0; }
