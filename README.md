@@ -96,6 +96,24 @@ Sur la fiche d'une séance guidée ou d'une route, **Ta progression** montre tou
 
 Si l'envoi échoue, utilise **Exporter .tcx** puis importe le fichier sur strava.com (menu « + » → Importer une activité).
 
+## Ton coach
+
+Accueil → « Activer ton coach » (ou la carte « Ton coach, aujourd'hui »). Choisis tes jours (4 par défaut :
+mardi, jeudi, samedi, dimanche). Chaque semaine : une séance de **qualité** (seuil, sweet spot ou VO2 max, test de
+FTP toutes les 6 semaines environ), du **renforcement**, de l'**endurance** et une **sortie longue** (une sortie
+dehors compte). Trois semaines de progression, puis une semaine allégée.
+
+Chaque jour la séance s'adapte : repos si la fatigue est trop forte, endurance si tu as fait un effort intense la
+veille, tempo si ton dernier ressenti était de 9/10 ou plus. Une séance manquée n'est pas à rattraper.
+Le lundi et le mardi, un bilan de la semaine passée s'affiche.
+
+## Renforcement sans matériel
+
+Séances → Renfo : six séances pour le cycliste (gainage, jambes et fessiers, dos et posture, complet, express,
+mobilité). Trois niveaux ; le minuteur et la voix annoncent chaque exercice, le repos et le compte à rebours.
+Après la séance, ton ressenti règle le niveau suivant (5/10 ou moins : on monte, 9/10 ou plus : on baisse).
+Le renforcement compte dans ta forme, ta fatigue et tes objectifs.
+
 ## Annonces vocales
 
 L'app parle pendant la séance (Réglages → Annonces vocales) :

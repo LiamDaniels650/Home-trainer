@@ -15,7 +15,8 @@ import { WorkoutProfile } from './WorkoutProfile';
 import type { Session } from '../core/types';
 import { ConfirmButton } from './ConfirmButton';
 import { useState } from 'preact/hooks';
-import { asTimed, outdoorExtras, type ExtraLoad } from '../core/outdoor';
+import { asTimed, outdoorExtras, strengthExtras, type ExtraLoad } from '../core/outdoor';
+import { loadCoach, TodayCoachCard } from './Coach';
 import { useOutdoorSync } from './outdoor';
 
 let powerNotice: number | null = null;
@@ -25,12 +26,12 @@ export function setPowerNotice(n: number): void { powerNotice = n; }
 export function Home() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(powerNotice);
-  const [data, reload] = useAsync(async () => ({ draft: await db.getDraft(), sessions: await db.listSessions(), outdoor: await db.listOutdoor(), settings: await db.getSettings() }));
+  const [data, reload] = useAsync(async () => ({ draft: await db.getDraft(), sessions: await db.listSessions(), outdoor: await db.listOutdoor(), strength: await db.listStrength(), settings: await db.getSettings(), coach: (await loadCoach()).input }));
   useOutdoorSync(reload);
   if (!data) return null;
-  const { draft, sessions, outdoor } = data;
-  const extras = outdoorExtras(outdoor, data.settings.ftp, data.settings.hrMax);
-  const timed = [...sessions, ...outdoor.map(asTimed)];
+  const { draft, sessions, outdoor, strength } = data;
+  const extras = [...outdoorExtras(outdoor, data.settings.ftp, data.settings.hrMax), ...strengthExtras(strength)];
+  const timed = [...sessions, ...outdoor.map(asTimed), ...strength.map((l) => ({ startedAt: l.startedAt, summary: { durationS: l.durationS, distanceM: 0 } }))];
   const last = sessions[0];
   const { week } = weeklyTotals(timed, new Date());
   const riding = activeRide();
@@ -98,12 +99,12 @@ export function Home() {
         </div>
       )}
 
-      {!riding && !draft && <TodayCard sessions={sessions} extras={extras} ftp={data.settings.ftp} />}
+      {!riding && !draft && (data.coach ? <TodayCoachCard input={data.coach} compact /> : <TodayCard sessions={sessions} extras={extras} ftp={data.settings.ftp} />)}
 
       <div class="card">
         <span class="card-title">Cette semaine</span>
         <div class="activity-stats">
-          <Stat label="Sorties" value={week.count} />
+          <Stat label="Activités" value={week.count} />
           <Stat label="Durée" value={fmtHM(week.durationS)} />
           <Stat label="Distance" value={fmtKm(week.distanceM, 1)} unit="km" />
         </div>
@@ -138,6 +139,7 @@ function TodayCard({ sessions, extras, ftp }: { sessions: Session[]; extras: Ext
           </div>
         </>
       )}
+      <a class="small" style="display:block;margin-top:12px" href="#/coach">Activer ton coach : un plan de 4 jours par semaine, avec du renforcement</a>
     </div>
   );
 }
@@ -149,7 +151,7 @@ function GoalBars({ sessions, extras, goals, ftp }: { sessions: Session[]; extra
   }
   const p = weekProgress(sessions, new Date(), ftp, extras);
   const rows: [string, number, number, string][] = [];
-  if (goals.sessions) rows.push(['Sorties', p.count, goals.sessions, `${p.count} / ${goals.sessions}`]);
+  if (goals.sessions) rows.push(['Activités', p.count, goals.sessions, `${p.count} / ${goals.sessions}`]);
   if (goals.hours) rows.push(['Heures', p.hours, goals.hours, `${fmtNum(p.hours)} / ${fmtNum(goals.hours)} h`]);
   if (goals.load) rows.push(['Charge', p.load, goals.load, `${p.load} / ${goals.load}`]);
   return (

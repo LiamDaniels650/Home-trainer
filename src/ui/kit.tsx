@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import type { Session } from '../core/types';
 import type { OutdoorRide } from '../core/outdoor';
+import { strengthLoad, type StrengthLog } from '../core/strength';
 import { fmtDay, fmtHM, fmtKm, sessionTitle } from './format';
 import { Icon } from './Icon';
 
@@ -82,6 +83,27 @@ export function OutdoorCard({ r, load }: { r: OutdoorRide; load: number }) {
         <Stat label="Durée" value={fmtHM(r.durationS)} />
         <Stat label="Dénivelé" value={Math.round(r.gainM)} unit="m" />
         <Stat label="Charge" value={load} />
+      </div>
+    </a>
+  );
+}
+
+/** Une séance de renforcement faite. */
+export function StrengthCard({ l }: { l: StrengthLog }) {
+  return (
+    <a class="card activity" href={'#/renfo/' + l.sessionId}>
+      <div class="activity-head">
+        <span class="avatar"><Icon name="stretching" size={20} /></span>
+        <div style="flex:1;min-width:0">
+          <div class="activity-meta">{fmtDay(l.startedAt)}</div>
+          <div class="activity-meta">Renforcement, niveau {l.level}{l.completed ? '' : ', écourté'}</div>
+        </div>
+      </div>
+      <div class="activity-title">{l.name}</div>
+      <div class="activity-stats">
+        <Stat label="Durée" value={fmtHM(l.durationS)} />
+        <Stat label="Charge" value={strengthLoad(l.durationS)} />
+        {l.feeling ? <Stat label="Ressenti" value={`${l.feeling}/10`} /> : null}
       </div>
     </a>
   );

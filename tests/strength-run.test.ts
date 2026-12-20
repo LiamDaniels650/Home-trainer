@@ -41,3 +41,12 @@ describe('déroulé minuté', () => {
     expect(r.tick(5_000)[0]).toMatch(/^Repos/);
   });
 });
+
+test('temps réellement fait : ni les pauses ni les exercices passés ne comptent', () => {
+  const r = new StrengthRun(buildBlocks(s, 1), 0);
+  r.skip(10_000);   // 10 s faites, on saute 20 s
+  r.pause(15_000);  // 15 s faites
+  r.resume(60_000);
+  expect(r.activeS(70_000)).toBe(25);
+  expect(r.elapsed(70_000)).toBe(45); // position dans le déroulé : 30 (saut) + 5 + 10
+});

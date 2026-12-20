@@ -16,6 +16,7 @@ import { handleOAuthRedirect } from './io/strava';
 import { Icon } from './ui/Icon';
 import { Ride } from './ui/Ride';
 import { StrengthDetail, StrengthPlayer } from './ui/Strength';
+import { Coach } from './ui/Coach';
 
 export function navigate(path: string): void {
   location.hash = '#' + path;
@@ -37,7 +38,7 @@ export function useRoute(): string {
 
 /** Onglets : chemin, libellé, icône, autres chemins qui allument l'onglet. */
 const TABS: [string, string, string, string[]][] = [
-  ['/', 'Accueil', 'home', []],
+  ['/', 'Accueil', 'home', ['/coach']],
   ['/seances', 'Séances', 'target-arrow', ['/routes', '/renfo']],
   ['/connexion', 'Rouler', 'bike', ['/seance', '/etalonnage', '/diagnostic']],
   ['/historique', 'Activités', 'list-details', []],
@@ -45,7 +46,7 @@ const TABS: [string, string, string, string[]][] = [
 ];
 
 function isOn(path: string, p: string, also: string[]): boolean {
-  if (p === '/') return path === '/';
+  if (p === '/') return path === '/' || also.some((x) => path === x);
   return [p, ...also].some((x) => path === x || path.startsWith(x + '/') || path.startsWith(x + '?'));
 }
 
@@ -73,6 +74,7 @@ function Screen({ path, notice }: { path: string; notice: string }) {
     }
     return <StrengthDetail key={path} id={decodeURIComponent(id)} />;
   }
+  if (path === '/coach') return <Coach />;
   if (path === '/etalonnage') return <Rolldown />;
   if (path === '/diagnostic') return <Diagnostic />;
   if (path === '/parametres') return <SettingsScreen notice={notice} />;

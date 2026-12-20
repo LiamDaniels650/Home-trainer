@@ -308,3 +308,14 @@ textarea {
 .sp-time.rest { color: var(--ok); }
 .sp-cue { text-align: center; font-size: 17px; font-weight: 600; }
 .sp-how { text-align: center; margin-top: 6px; }
+
+/* coach */
+.day-picker { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.day-picker button { padding: 10px 0; margin: 0; min-width: 0; font-size: 14px; border-radius: 8px; }
+.day-picker button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.day-dot { width: 22px; height: 22px; border-radius: 50%; flex: none; display: grid; place-items: center; border: 2px solid var(--line); }
+.day-dot.fait { background: var(--ok); border-color: var(--ok); color: #fff; }
+.day-dot.manque { border-color: var(--warn); }
+.day-dot.aujourdhui { border-color: var(--accent); background: var(--accent-soft); }
+.day-dot.repos { border-style: dashed; }
+.strong { font-weight: 700; }

@@ -1,5 +1,5 @@
 import { weeklyTotals, type Timed } from '../core/stats';
-import { asTimed, outdoorExtras, extraDaily, type ExtraLoad } from '../core/outdoor';
+import { asTimed, outdoorExtras, extraDaily, strengthExtras, type ExtraLoad } from '../core/outdoor';
 import type { Session } from '../core/types';
 import * as db from '../io/db';
 import { fmtHM, fmtKm, fmtNum } from './format';
@@ -68,7 +68,7 @@ function FitnessCard({ sessions, extras, ftp }: { sessions: Session[]; extras: E
       <p class="small" style="margin:10px 0 0">{fresh}</p>
       <p class="small muted" style="margin:6px 0 0">
         La forme suit ta charge d'entraînement sur 6 semaines, la fatigue sur 7 jours. La fraîcheur est leur différence.
-        {extras.length > 0 && ' Les sorties dehors importées de Strava comptent, avec une charge estimée.'}
+        {extras.length > 0 && ' Les sorties dehors et le renforcement comptent aussi, avec une charge estimée.'}
       </p>
     </div>
   );
@@ -159,10 +159,11 @@ function endOfDay(d: Date) { const e = new Date(d); e.setHours(23, 59, 59, 999);
 export function Progress() {
   const [sessions] = useAsync(() => db.listSessions());
   const [outdoor] = useAsync(() => db.listOutdoor());
+  const [strength] = useAsync(() => db.listStrength());
   const [settings] = useAsync(() => db.getSettings());
-  if (!sessions || !settings || !outdoor) return null;
-  const timed: Timed[] = [...sessions, ...outdoor.map(asTimed)];
-  const extras = outdoorExtras(outdoor, settings.ftp, settings.hrMax);
+  if (!sessions || !settings || !outdoor || !strength) return null;
+  const timed: Timed[] = [...sessions, ...outdoor.map(asTimed), ...strength.map((l) => ({ startedAt: l.startedAt, summary: { durationS: l.durationS, distanceM: 0 } }))];
+  const extras = [...outdoorExtras(outdoor, settings.ftp, settings.hrMax), ...strengthExtras(strength)];
   const { week, month } = weeklyTotals(timed, new Date());
   const all = timed.reduce((a, s) => ({ d: a.d + s.summary.distanceM, t: a.t + s.summary.durationS }), { d: 0, t: 0 });
   return (

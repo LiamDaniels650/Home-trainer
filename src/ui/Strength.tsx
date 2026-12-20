@@ -12,7 +12,7 @@ import { useAsync } from './hooks';
 import { Icon } from './Icon';
 import { Back, Stat } from './kit';
 
-const LEVEL_NAMES: Record<Level, string> = { 1: 'Débutant', 2: 'Intermédiaire', 3: 'Avancé' };
+const LEVEL_NAMES: Record<Level, string> = { 1: 'Débutant', 2: 'Moyen', 3: 'Avancé' };
 const find = (id: string) => STRENGTH_SESSIONS.find((s) => s.id === id);
 const MIN_SAVE_S = 180;
 
@@ -22,7 +22,7 @@ export function StrengthSection() {
   if (!logs) return null;
   return (
     <>
-      <p class="small muted">Sans matériel, 15 à 30 minutes. Le minuteur et la voix te guident : pas besoin de toucher le téléphone.</p>
+      <p class="small muted">Sans matériel, de 6 à 30 minutes selon le niveau. Le minuteur et la voix te guident : pas besoin de toucher le téléphone.</p>
       {STRENGTH_SESSIONS.map((s) => {
         const lvl = suggestLevel(s.id, logs);
         const n = logs.filter((l) => l.sessionId === s.id).length;
@@ -131,7 +131,7 @@ export function StrengthPlayer({ id, level }: { id: string; level: Level }) {
       const said = r.tick(t);
       if (voice) said.forEach(speak);
       setNow(t);
-      if (r.done(t)) { clearInterval(timer); setEnded({ durationS: Math.round(totalS(blocks)), completed: true }); releaseAwake(); }
+      if (r.done(t)) { clearInterval(timer); setEnded({ durationS: Math.round(r.activeS(t)), completed: true }); releaseAwake(); }
     }, 250);
     return () => clearInterval(timer);
   }, [settings]);
@@ -173,7 +173,7 @@ export function StrengthPlayer({ id, level }: { id: string; level: Level }) {
         r.pause(t);
         stopSpeech();
         releaseAwake();
-        const done = Math.round(r.elapsed(t));
+        const done = Math.round(r.activeS(t));
         if (done >= MIN_SAVE_S) setEnded({ durationS: done, completed: false });
         else navigate('/renfo/' + s.id);
       }}><Icon name="player-stop" size={18} /> Arrêter</ConfirmButton>

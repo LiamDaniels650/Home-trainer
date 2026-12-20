@@ -17,6 +17,8 @@ export class StrengthRun {
   private announced = -1;
   private counted = new Set<string>();
   private finished = false;
+  /** temps réellement passé (s) jusqu'au dernier démarrage, hors pauses */
+  private activeBefore = 0;
 
   constructor(readonly blocks: Block[], startMs: number) {
     this.runningSince = startMs;
@@ -29,8 +31,14 @@ export class StrengthRun {
     return this.offsetS + (this.runningSince != null ? (nowMs - this.runningSince) / 1000 : 0);
   }
 
+  /** Temps réellement passé à faire la séance (s) : sans les pauses ni les exercices passés. */
+  activeS(nowMs: number): number {
+    return this.activeBefore + (this.runningSince != null ? (nowMs - this.runningSince) / 1000 : 0);
+  }
+
   pause(nowMs: number): void {
     if (this.runningSince == null) return;
+    this.activeBefore = this.activeS(nowMs);
     this.offsetS = this.elapsed(nowMs);
     this.runningSince = null;
   }
@@ -43,6 +51,7 @@ export class StrengthRun {
   skip(nowMs: number): void {
     const pos = blockAt(this.blocks, this.elapsed(nowMs));
     if (!pos) return;
+    this.activeBefore = this.activeS(nowMs);
     this.offsetS = this.blocks.slice(0, pos.index + 1).reduce((a, b) => a + b.durationS, 0);
     if (this.runningSince != null) this.runningSince = nowMs;
   }
