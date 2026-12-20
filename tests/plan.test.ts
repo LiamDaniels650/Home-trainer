@@ -206,7 +206,7 @@ describe('la semaine à l\'avance', () => {
   });
   test('durées prévues et calibration en premier', () => {
     const p = weekPreview(base({ sessions: [] }), at(12, 15, 9));
-    expect(p[0]).toMatchObject({ bike: 'ramp', minutes: 28 });
+    expect(p[0]).toMatchObject({ bike: 'ramp', minutes: 33 });
     expect(p.find((x) => x.bike === 'longue')?.minutes).toBe(90);
   });
   test('absence et jour de l\'objectif', () => {

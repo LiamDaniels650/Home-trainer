@@ -338,7 +338,7 @@ export interface PlannedDay {
   goal?: boolean;
 }
 
-const PLAN_MINUTES: Partial<Record<BikeType, number>> = { ramp: 28, longue: 90, endurance: 45, recup: 30 };
+const PLAN_MINUTES: Partial<Record<BikeType, number>> = { ramp: 33, longue: 90, endurance: 45, recup: 30 };
 /** Intensité supposée d'une séance prévue, pour simuler la fatigue des jours suivants. */
 const PLAN_IF: Partial<Record<BikeType, number>> = { ramp: 0.85, longue: 0.7, endurance: 0.65, recup: 0.55 };
 

@@ -70,6 +70,6 @@ test('séance prête à l\'emploi : test de FTP en rampe', () => {
   const ramp = w.steps.filter((s) => s.kind === 'work' && s.durationS >= 60); // les accélérations de 10 s font partie de l'échauffement
   expect(ramp.every((s) => s.durationS === 60)).toBe(true);
   expect(ramp[0].pct).toBe(50);
-  expect(ramp.at(-1)!.pct).toBe(150);
+  expect(ramp.at(-1)!.pct).toBe(200);
   expect(ramp[1].pct - ramp[0].pct).toBe(10);
 });

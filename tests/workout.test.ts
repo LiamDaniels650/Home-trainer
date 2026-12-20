@@ -106,6 +106,9 @@ describe('test en rampe', () => {
     expect(before.reduce((a, s) => a + s.durationS, 0)).toBe(12 * 60);
     expect(before.filter((s) => s.durationS === 10 && s.pct === 120)).toHaveLength(2);
     expect(before.filter((s) => s.kind === 'warmup').map((s) => s.pct)).toEqual([45, 55, 65, 75]);
-    expect(ramp.steps.slice(firstRamp, firstRamp + 11).map((s) => s.pct)).toEqual([50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150]);
+    expect(ramp.steps.slice(firstRamp, firstRamp + 16).map((s) => s.pct)).toEqual([50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200]);
+  });
+  test('la rampe va jusqu\'à 200 % : on s\'arrête avant la fin, même en ayant progressé', () => {
+    expect(Math.max(...ramp.steps.map((s) => s.pct))).toBe(200);
   });
 });

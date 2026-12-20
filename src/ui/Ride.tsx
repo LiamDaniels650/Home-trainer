@@ -52,7 +52,7 @@ function RoutePanel({ route, rs, level, advice, onSetLevel }:
   );
 }
 
-function WorkoutPanel({ v, steps, name }: { v: RideView; steps: import('../core/types').WorkoutStep[]; name: string }) {
+function WorkoutPanel({ v, steps, name, isRamp }: { v: RideView; steps: import('../core/types').WorkoutStep[]; name: string; isRamp?: boolean }) {
   if (v.workoutDone) {
     return <div class="card wk"><b>{name} : séance terminée</b><div class="small muted">L'enregistrement continue en roue libre. Touche « Terminer » quand tu veux.</div></div>;
   }
@@ -81,6 +81,9 @@ function WorkoutPanel({ v, steps, name }: { v: RideView; steps: import('../core/
       )}
       <div class={'small ' + (v.paused || v.autoPaused ? 'muted' : 'st-' + status)} style="margin-top:4px;font-weight:600">{hint}{!(v.paused || v.autoPaused) && ` (${v.power} W)`}</div>
       <div style="margin-top:8px"><WorkoutProfile steps={steps} current={pos.index} height={30} /></div>
+      {isRamp && pos.step.kind === 'work' && pos.step.durationS === 60 && (
+        <div class="small muted" style="margin-top:6px">Tu ne tiens plus la cible ? Pédale tranquillement quelques minutes, puis touche « Terminer » : ta FTP est calculée sur ta meilleure minute.</div>
+      )}
       {pos.next && <div class="small muted" style="margin-top:6px">Ensuite : {KIND_LABELS[pos.next.kind]} {fmtDuration(pos.next.durationS)} à {targetWatts(pos.next.pct, v.ftp)} W</div>}
     </div>
   );
@@ -130,7 +133,7 @@ export function Ride() {
         <RoutePanel route={ride.recorder.route} rs={ride.recorder.routeState} level={v.level} advice={v.routeAdvice ?? v.level}
           onSetLevel={(n) => { unlockAudio(); ride.setLevel(n); }} />
       )}
-      {ride.recorder.workout && <WorkoutPanel v={v} steps={ride.recorder.workout.steps} name={ride.recorder.workout.name} />}
+      {ride.recorder.workout && <WorkoutPanel v={v} steps={ride.recorder.workout.steps} name={ride.recorder.workout.name} isRamp={ride.recorder.workout.id === 'preset-ftp-ramp'} />}
       <div class="ride-hero" style={`--zc:${pz != null ? `var(--p${pz + 1})` : 'var(--ink-3)'}`}>
         <div class="l">Puissance estimée</div>
         <div class="v">{v.power}<small>W</small></div>

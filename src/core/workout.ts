@@ -86,8 +86,8 @@ export const PRESETS: Workout[] = [
     st(5, 'warmup', 45), st(1, 'warmup', 55), st(1, 'warmup', 65), st(1, 'warmup', 75),
     { durationS: 10, kind: 'work', pct: 120 }, { durationS: 50, kind: 'rest', pct: 50 },
     { durationS: 10, kind: 'work', pct: 120 }, { durationS: 170, kind: 'rest', pct: 50 },
-    // +10 % de FTP par minute : on s'arrête quand on ne peut plus tenir ; FTP = 75 % de la meilleure minute
-    ...Array.from({ length: 11 }, (_, i) => st(1, 'work', 50 + 10 * i)),
+    // +10 % de FTP par minute jusqu'à 200 % : on s'arrête quand on ne peut plus tenir ; FTP = 75 % de la meilleure minute
+    ...Array.from({ length: 16 }, (_, i) => st(1, 'work', 50 + 10 * i)),
     st(5, 'cooldown', 40)] },
   { id: 'preset-pyramide', builtin: true, name: 'Pyramide', steps: [
     st(10, 'warmup', 55),
