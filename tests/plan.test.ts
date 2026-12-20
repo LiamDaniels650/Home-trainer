@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { recommendBike, recommendRenfo, weekDays, weekNeeds, weekReview, type CoachInput } from '../src/core/plan';
+import { goalCountdown, recommendBike, recommendRenfo, weekDays, weekNeeds, weekPhase, weekReview, type CoachInput } from '../src/core/plan';
+import { freshness } from '../src/core/coach';
 import type { Session } from '../src/core/types';
 import type { StrengthLog } from '../src/core/strength';
 
@@ -127,4 +128,65 @@ test('bilan de la semaine passée', () => {
   expect(r.planned).toBe(4);
   expect(r.done).toBe(3);
   expect(weekReview(base({ start: at(12, 15) }), at(12, 16))).toBeNull();
+});
+
+describe('objectif daté', () => {
+  const goal = (date: string) => base({ goal: { name: 'Ventoux', date } });
+  test('semaine de l\'objectif : affûtage, une séance clé montée courte', () => {
+    const i = goal('2026-12-18');
+    expect(weekPhase(i, at(12, 15))).toBe('affutage');
+    expect(kinds(i, at(12, 15))).toEqual(['montee']);
+    const r = recommendBike(i, at(12, 15));
+    expect(r.options.find((o) => o.status === 'conseille')?.need).toBe('montee');
+    expect(r.minutes).toBe(45);
+    expect(recommendRenfo(i, at(12, 15)).sessionId).toBe('renfo-mobilite');
+  });
+  test('le jour J', () => {
+    const r = recommendBike(goal('2026-12-19'), at(12, 19, 8));
+    expect(r.type).toBeNull();
+    expect(r.reason).toMatch(/jour J/);
+    expect(goalCountdown(goal('2026-12-19'), at(12, 19, 8))).toEqual({ name: 'Ventoux', days: 0 });
+    expect(goalCountdown(goal('2027-01-12'), at(12, 15))).toEqual({ name: 'Ventoux', days: 28 });
+  });
+  test('cycle compté à rebours depuis l\'objectif', () => {
+    expect(weekPhase(goal('2027-01-12'), at(12, 15))).toBe('allegee');
+    expect(weekPhase(goal('2026-12-29'), at(12, 22))).toBe('progression');
+    expect(kinds(goal('2026-12-29'), at(12, 22))).toHaveLength(4);
+  });
+  test('semaine après l\'objectif : récupération', () => {
+    expect(weekPhase(goal('2026-12-10'), at(12, 15))).toBe('recuperation');
+    expect(weekNeeds(goal('2026-12-10'), at(12, 15))).toHaveLength(2);
+  });
+  test('objectif passé depuis longtemps ou trop lointain : cycle normal', () => {
+    expect(weekPhase(goal('2026-11-24'), at(12, 22))).toBe('allegee');
+    expect(weekPhase(goal('2026-11-24'), at(12, 15))).toBe('progression');
+    expect(weekPhase(goal('2027-09-01'), at(12, 22))).toBe('allegee');
+    expect(goalCountdown(goal('2026-11-24'), at(12, 15))).toBeNull();
+  });
+});
+
+describe('forme du matin', () => {
+  const tue = at(12, 15, 9);
+  test('fatigué : endurance, séances clé déconseillées, renfo en mobilité', () => {
+    const i = base({ form: 'fatigue' });
+    const r = recommendBike(i, tue);
+    expect(r.type).toBe('endurance');
+    expect(r.options.filter((o) => o.need === 'montee' || o.need === 'plat').every((o) => o.status === 'deconseille')).toBe(true);
+    expect(recommendRenfo(i, tue).sessionId).toBe('renfo-mobilite');
+  });
+  test('fatigué et fatigue accumulée : repos', () => {
+    const sessions = [calibrated, ride(at(12, 12), { np: 160, dur: 5400 }), ride(at(12, 13), { np: 160, dur: 5400 })];
+    const i = base({ form: 'fatigue', sessions });
+    const tsb = freshness(sessions, 200, tue);
+    expect(tsb).toBeLessThan(-15);
+    expect(tsb).toBeGreaterThan(-25);
+    expect(recommendBike(i, tue).type).toBeNull();
+  });
+  test('moyen : la séance clé reste, en version courte', () => {
+    const r = recommendBike(base({ form: 'moyen' }), tue);
+    expect(r.type).not.toBe('endurance');
+    expect(r.type).not.toBeNull();
+    expect(r.shorter).toBe(true);
+    expect(recommendBike(base(), tue).shorter).toBe(false);
+  });
 });

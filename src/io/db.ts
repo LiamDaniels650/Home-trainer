@@ -49,6 +49,12 @@ export interface Settings {
   coachStart?: string;
   /** périodes où je ne peux pas m'entraîner (AAAA-MM-JJ, bornes incluses) */
   coachAway?: { from: string; to: string }[];
+  /** coach : objectif daté (AAAA-MM-JJ) */
+  coachGoal?: { name: string; date: string };
+  /** forme du matin, valable le jour indiqué (AAAA-MM-JJ) */
+  dayForm?: { day: string; value: 'bien' | 'moyen' | 'fatigue' };
+  /** poids du cycliste seul (kg), pour les watts par kilo */
+  riderKg?: number;
   /** envoyer automatiquement chaque séance sur Strava après le résumé */
   stravaAuto?: boolean;
   lastSpeedDeviceId?: string;

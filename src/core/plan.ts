@@ -23,7 +23,15 @@ export interface CoachInput {
   ftp: number;
   /** périodes d'absence (dates AAAA-MM-JJ, bornes incluses) */
   away?: Away[];
+  /** objectif daté (sortie, cyclosportive, col…) */
+  goal?: Goal;
+  /** forme du matin, pour aujourd'hui seulement */
+  form?: DayForm;
 }
+
+export interface Goal { name: string; date: string }
+export type DayForm = 'bien' | 'moyen' | 'fatigue';
+export type WeekPhase = 'progression' | 'allegee' | 'affutage' | 'recuperation';
 
 export type NeedKind = 'montee' | 'plat' | 'longue' | 'renfo';
 export interface Need { kind: NeedKind; done: boolean; by?: string }
@@ -70,14 +78,48 @@ function activities(i: CoachInput): Act[] {
 
 const lastOf = (acts: Act[], pred: (a: Act) => boolean) => Math.max(0, ...acts.filter(pred).map((a) => Date.parse(a.at)));
 
-/** Semaine allégée : 4e semaine du cycle, ou reprise après une absence de 7 jours ou plus. */
-export function isLightWeek(i: CoachInput, now: Date): boolean {
+const weeksBetween = (a: Date, b: Date) => Math.round((mondayOf(b).getTime() - mondayOf(a).getTime()) / (7 * DAY));
+
+/** Semaines entre celle de `now` et celle de l'objectif (0 = semaine de l'objectif), null sans objectif utile (passé ou à plus de 26 semaines). */
+function goalWeeks(i: CoachInput, now: Date): number | null {
+  if (!i.goal) return null;
+  const k = weeksBetween(now, fromKey(i.goal.date));
+  return k >= -1 && k <= 26 ? k : null;
+}
+
+/** Retour d'une absence de 7 jours ou plus, finie la semaine passée ou cette semaine avant aujourd'hui. */
+function isReprise(i: CoachInput, now: Date): boolean {
   const monday = mondayOf(now);
-  const wi = Math.max(0, Math.round((monday.getTime() - mondayOf(i.start).getTime()) / (7 * DAY)));
-  if (wi % 4 === 3) return true;
   const from = dayKey(addDays(monday, -7)), to = dayKey(addDays(monday, 6));
   return (i.away ?? []).some((a) => a.to >= from && a.to <= to && a.to < dayKey(now)
     && Math.round((fromKey(a.to).getTime() - fromKey(a.from).getTime()) / DAY) + 1 >= 7);
+}
+
+/**
+ * Type de semaine. Avec un objectif : affûtage la semaine de l'objectif, récupération la semaine d'après, et le cycle
+ * (3 semaines de progression, 1 allégée) compté à rebours depuis l'objectif. Sinon cycle depuis l'activation.
+ * Une reprise après une absence est allégée.
+ */
+export function weekPhase(i: CoachInput, now: Date): WeekPhase {
+  const k = goalWeeks(i, now);
+  if (k === 0) return 'affutage';
+  if (k === -1) return 'recuperation';
+  if (isReprise(i, now)) return 'allegee';
+  if (k != null) return k % 4 === 0 ? 'allegee' : 'progression';
+  return Math.max(0, weeksBetween(i.start, now)) % 4 === 3 ? 'allegee' : 'progression';
+}
+
+/** Semaine allégée (ou de récupération après l'objectif). */
+export function isLightWeek(i: CoachInput, now: Date): boolean {
+  const p = weekPhase(i, now);
+  return p === 'allegee' || p === 'recuperation';
+}
+
+/** Compte à rebours jusqu'à l'objectif (jours), null s'il est passé ou trop lointain. */
+export function goalCountdown(i: CoachInput, now: Date): { name: string; days: number } | null {
+  if (!i.goal) return null;
+  const days = Math.round((fromKey(i.goal.date).getTime() - fromKey(dayKey(now)).getTime()) / DAY);
+  return days >= 0 && days <= 26 * 7 ? { name: i.goal.name, days } : null;
 }
 
 /** Ce que la semaine de `now` doit contenir, et ce qui est déjà fait (chaque activité remplit au plus un besoin). */
@@ -87,8 +129,11 @@ export function weekNeeds(i: CoachInput, now: Date): Need[] {
   const available = week.filter((d) => isTrainingDay(i, d)).length;
   if (!available) return [];
   const acts = activities(i);
+  const phase = weekPhase(i, now);
   let bike: NeedKind[];
-  if (isLightWeek(i, now)) {
+  if (phase === 'affutage') {
+    bike = ['montee'];
+  } else if (phase === 'allegee' || phase === 'recuperation') {
     const before = monday.getTime();
     const lm = lastOf(acts, (a) => a.cat === 'montee' && Date.parse(a.at) < before), lp = lastOf(acts, (a) => a.cat === 'plat' && Date.parse(a.at) < before);
     bike = [lm <= lp ? 'montee' : 'plat'];
@@ -96,7 +141,7 @@ export function weekNeeds(i: CoachInput, now: Date): Need[] {
     bike = ['montee', 'plat', 'longue'];
     for (const drop of ['longue', 'plat'] as NeedKind[]) if (bike.length > available) bike = bike.filter((k) => k !== drop);
   }
-  const needs: Need[] = [...bike, 'renfo' as NeedKind].map((kind) => ({ kind, done: false }));
+  const needs: Need[] = [...bike, ...(phase === 'affutage' ? [] : ['renfo' as NeedKind])].map((kind) => ({ kind, done: false }));
   const keys = new Set(week.map(dayKey));
   for (const a of acts) {
     if (!keys.has(a.key) || a.cat === 'bonus') continue;
@@ -140,6 +185,10 @@ export interface BikeAdvice {
   away: boolean;
   doneToday: boolean;
   light: boolean;
+  /** forme moyenne : proposer une durée plus courte */
+  shorter: boolean;
+  /** durée conseillée (min), si le coach en impose une (affûtage) */
+  minutes?: number;
 }
 
 /** Type le moins récemment fait parmi une liste. */
@@ -177,37 +226,46 @@ export function recommendBike(i: CoachInput, now: Date): BikeAdvice {
     { type: 'recup', status: 'possible' },
   ];
   const set = (type: BikeType | null, reason: string, extra: Partial<BikeAdvice> = {}): BikeAdvice => {
+    if (i.form === 'moyen' && type && type !== 'recup' && type !== 'ramp') reason = `Forme moyenne : prends une version plus courte. ${reason}`;
     for (const o of options) if (o.type === type && o.status === 'possible') o.status = 'conseille';
-    return { type, reason, options, calibration, away: false, doneToday: false, light, ...extra };
+    return { type, reason, options, calibration, away: false, doneToday: false, light, shorter: i.form === 'moyen', ...extra };
   };
   const yesterday = acts.filter((a) => a.bike && a.key === dayKey(addDays(now, -1))).map((a) => a.label)[0];
   const prefix = yesterday ? `Hier : ${yesterday}. ` : '';
 
   if (isAway(i, key)) return set(null, 'Absence prévue : bonne pause, le plan reprend à ton retour.', { away: true });
+  if (i.goal?.date === key) return set(null, `C'est le jour J : ${i.goal.name} ! Profite, tu es prêt.`);
   if (acts.some((a) => a.bike && a.key === key)) return set(null, 'Vélo fait aujourd\'hui, bravo. Récupère bien.', { doneToday: true });
 
   const extras = extrasOf(i);
   const tsb = freshness(i.sessions, i.ftp, now, extras);
-  const hard = hadHardEffort(i.sessions, i.ftp, now, extras);
+  const tiredMorning = i.form === 'fatigue';
+  const hard = hadHardEffort(i.sessions, i.ftp, now, extras) || tiredMorning;
   const feel = lastFeeling(i, now);
+  const phase = weekPhase(i, now);
   const tired = tsb < -25;
   for (const o of options) {
     const key = o.need === 'montee' || o.need === 'plat' || o.type === 'ramp';
     if (tired && o.type !== 'recup') { o.status = 'deconseille'; o.why = 'beaucoup de fatigue accumulée'; }
-    else if (key && hard) { o.status = 'deconseille'; o.why = 'effort intense hier ou aujourd\'hui'; }
+    else if (key && hard) { o.status = 'deconseille'; o.why = tiredMorning ? 'tu te sens fatigué ce matin' : 'effort intense hier ou aujourd\'hui'; }
     else if (key && feel != null && feel >= 9) { o.status = 'deconseille'; o.why = `dernier ressenti ${feel}/10`; }
   }
 
   if (tired) return set(null, `Beaucoup de fatigue accumulée (fraîcheur ${Math.round(tsb)}) : repos, ou récupération très facile.`);
+  if (tiredMorning && tsb < -15) return set(null, 'Fatigué ce matin, avec de la fatigue accumulée : repos aujourd\'hui, c\'est ce qui te fera progresser.');
   if (!isTrainingDay(i, now)) return set(null, `${prefix}Pas prévu aujourd'hui : repos conseillé. Tu peux quand même rouler si tu en as envie.`);
   if (calibration && !hard) return set('ramp', 'Calibration : ce test fixe ta FTP, et donc toutes les cibles des séances suivantes.');
 
   const weekendDay = now.getDay() === 6 || now.getDay() === 0;
   const daysLeft = Array.from({ length: 7 }, (_, k) => addDays(mondayOf(now), k)).filter((d) => dayKey(d) >= key && isTrainingDay(i, d)).length;
   const urgent = remaining.length >= daysLeft && remaining.length > 0;
+  if (phase === 'affutage') {
+    if (!remaining.length) return set(null, `${prefix}Affûtage : garde ta fraîcheur pour ${i.goal!.name}. Repos, ou 30 min de récupération.`);
+    if (!hard) return set(typeFor('montee', acts), `${prefix}Affûtage avant ${i.goal!.name} : une séance clé courte pour garder du rythme, sans te fatiguer.`, { minutes: 45 });
+  }
   if (!remaining.length) return set('endurance', `${prefix}Semaine vélo complète, bravo. En bonus : endurance facile, ou repos.`);
   if (hard || (feel != null && feel >= 9)) {
-    const why = hard ? 'effort intense récent' : `dernier ressenti ${feel}/10`;
+    const why = tiredMorning ? 'réveil fatigué' : hard ? 'effort intense récent' : `dernier ressenti ${feel}/10`;
     if (remaining.includes('longue') && (weekendDay || urgent)) return set('longue', `${prefix}Après un ${why} : sortie longue tranquille, sans forcer.`);
     return set('endurance', `${prefix}Après un ${why} : endurance facile, la séance clé attendra un jour plus frais.`);
   }
@@ -235,6 +293,8 @@ export function recommendRenfo(i: CoachInput, now: Date): RenfoAdvice {
   const doneToday = acts.some((a) => a.cat === 'renfo' && a.key === key);
   const need = weekNeeds(i, now).find((n) => n.kind === 'renfo');
   if (freshness(i.sessions, i.ftp, now, extrasOf(i)) < -25) return { sessionId: 'renfo-mobilite', reason: 'Beaucoup de fatigue : mobilité douce seulement.', doneToday, away };
+  if (i.form === 'fatigue') return { sessionId: 'renfo-mobilite', reason: 'Fatigué ce matin : mobilité douce seulement.', doneToday, away };
+  if (weekPhase(i, now) === 'affutage') return { sessionId: 'renfo-mobilite', reason: 'Affûtage : pas de renfo cette semaine, un peu de mobilité si tu veux.', doneToday, away };
   if (!need || need.done) return { sessionId: 'renfo-mobilite', reason: need?.done ? 'Renfo de la semaine fait : mobilité en bonus si tu veux.' : 'Mobilité en bonus.', doneToday, away };
   if (isLightWeek(i, now)) return { sessionId: 'renfo-express', reason: 'Semaine allégée : un renfo court suffit.', doneToday, away };
   const id = [...RENFO_ROTATION].sort((a, b) => lastOf(acts, (x) => x.type === a) - lastOf(acts, (x) => x.type === b))[0];
