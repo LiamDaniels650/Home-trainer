@@ -18,8 +18,22 @@ function sessionIntensity(s: Session, ftp: number): number {
   return s.summary.np != null ? s.summary.np / (s.ftp ?? ftp) : 0;
 }
 
+/** Fraîcheur (forme − fatigue) à la date donnée, séances et activités extérieures comprises. */
+export function freshness(sessions: Session[], ftp: number, now: Date, extras: ExtraLoad[] = []): number {
+  const series = fitnessSeries(extraDaily(dailyLoads(sessions, ftp), extras), new Date(now.getTime() - 120 * DAY), now);
+  return series.length ? series[series.length - 1].tsb : 0;
+}
+
+/** Un effort intense (intensité ≥ 0,85, charge > 30) dans les 36 dernières heures. */
+export function hadHardEffort(sessions: Session[], ftp: number, now: Date, extras: ExtraLoad[] = []): boolean {
+  const t = now.getTime();
+  const recent = (iso: string) => t - Date.parse(iso) < 36 * 3600000 && Date.parse(iso) <= t;
+  return sessions.some((s) => recent(s.startedAt) && sessionIntensity(s, ftp) >= 0.85 && sessionLoad(s, ftp) > 30)
+    || extras.some((e) => recent(e.startedAt) && e.intensity >= 0.85 && e.load > 30);
+}
+
 /** Dernière fois (ms) qu'une séance guidée donnée a été faite, 0 si jamais. */
-function lastDone(sessions: Session[], workoutId: string): number {
+export function lastDone(sessions: Session[], workoutId: string): number {
   return Math.max(0, ...sessions.filter((s) => s.workout?.id === workoutId).map((s) => Date.parse(s.startedAt)));
 }
 
@@ -31,12 +45,9 @@ export function suggestWorkout(sessions: Session[], ftp: number, now: Date, extr
   if (!sessions.length && !extras.length) {
     return { workoutId: 'preset-decouverte', level: 'facile', title: 'Découverte 30 min', reason: 'Pour commencer : une séance courte avec quelques accélérations.' };
   }
-  const from = new Date(now.getTime() - 120 * DAY);
-  const series = fitnessSeries(extraDaily(dailyLoads(sessions, ftp), extras), from, now);
-  const tsb = series.length ? series[series.length - 1].tsb : 0;
+  const tsb = freshness(sessions, ftp, now, extras);
   const t = now.getTime();
-  const recentHard = sessions.some((s) => t - Date.parse(s.startedAt) < 36 * 3600000 && sessionIntensity(s, ftp) >= 0.85 && sessionLoad(s, ftp) > 30)
-    || extras.some((e) => t - Date.parse(e.startedAt) < 36 * 3600000 && e.intensity >= 0.85 && e.load > 30);
+  const recentHard = hadHardEffort(sessions, ftp, now, extras);
 
   if (tsb < -25) {
     return { workoutId: null, level: 'repos', title: 'Repos', reason: `Beaucoup de fatigue accumulée (fraîcheur ${Math.round(tsb)}). Un jour sans vélo te fera progresser.` };

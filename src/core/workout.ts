@@ -71,6 +71,8 @@ export const PRESETS: Workout[] = [
     st(5, 'warmup', 45), st(20, 'work', 55), st(5, 'cooldown', 45)] },
   { id: 'preset-endurance', builtin: true, name: 'Endurance 45 min', steps: [
     st(10, 'warmup', 55), st(30, 'work', 65), st(5, 'cooldown', 50)] },
+  { id: 'preset-endurance-longue', builtin: true, name: 'Endurance longue 1 h 30', steps: [
+    st(10, 'warmup', 55), st(75, 'work', 65), st(5, 'cooldown', 50)] },
   { id: 'preset-tempo', builtin: true, name: 'Tempo 3 × 12 min', steps: [
     st(10, 'warmup', 55), ...expandRepeat(st(12, 'work', 82), st(4, 'rest', 55), 3), st(6, 'cooldown', 50)] },
   { id: 'preset-sweetspot', builtin: true, name: 'Sweet spot 3 × 10 min', steps: [
