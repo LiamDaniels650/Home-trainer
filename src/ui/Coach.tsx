@@ -3,7 +3,7 @@ import { navigate } from '../app';
 import { BIKE_TYPES, DURATIONS, buildBikeWorkout, fmtMinutes, type BikeType } from '../core/bikeBuild';
 import { stageOf } from '../core/progression';
 import { outdoorExtras } from '../core/outdoor';
-import { DEFAULT_DAYS, NEED_LABELS, goalCountdown, isLightWeek, weekPhase, recommendBike, recommendRenfo, weekDays, weekNeeds, weekReview, type Away, type BikeOption, type CoachInput, type DayForm } from '../core/plan';
+import { DEFAULT_DAYS, NEED_LABELS, goalCountdown, weekPreview, isLightWeek, weekPhase, recommendBike, recommendRenfo, weekDays, weekNeeds, weekReview, type Away, type BikeOption, type CoachInput, type DayForm } from '../core/plan';
 import { STRENGTH_DURATIONS, STRENGTH_SESSIONS, suggestLevel } from '../core/strength';
 import { dayKey } from '../core/metrics';
 import * as db from '../io/db';
@@ -307,6 +307,8 @@ export function Coach() {
   const review = now.getDay() === 1 || now.getDay() === 2 ? weekReview(input, now) : null;
   const needs = weekNeeds(input, now);
   const week = weekDays(input, now);
+  const preview = new Map(weekPreview(input, now).map((p) => [p.date, p]));
+  const plannedMin = [...preview.values()].reduce((a, p) => a + p.minutes + (p.renfo ? 15 : 0), 0);
   const light = isLightWeek(input, now);
   const phase = weekPhase(input, now);
   const r = recommendBike(input, now);
@@ -360,12 +362,18 @@ export function Coach() {
               <span style="flex:1;min-width:0" class="small">
                 {d.date === input.goal?.date ? <b>{input.goal.name} </b> : null}
                 {d.acts.length ? d.acts.join(' + ')
+                  : preview.get(d.date)?.bike || preview.get(d.date)?.renfo ? (() => {
+                    const p = preview.get(d.date)!;
+                    const rf = p.renfo ? STRENGTH_SESSIONS.find((x) => x.id === p.renfo)?.name : null;
+                    return <span class="planned">{p.bike && <>{BIKE_TYPES[p.bike].name} <span class="muted">{fmtMinutes(p.minutes)}</span></>}{p.bike && rf ? ' + ' : ''}{rf && <span class="muted">{rf}</span>}</span>;
+                  })()
                   : <span class="muted">{d.status === 'absent' ? 'Absent' : d.status === 'manque' ? 'Pas d\'activité' : d.status === 'repos' ? 'Repos' : d.status === 'aujourdhui' ? 'Aujourd\'hui' : 'Entraînement'}</span>}
               </span>
             </div>
           );
         })}
       </div>
+      {plannedMin > 0 && <p class="small" style="margin:-4px 0 6px">Encore prévu cette semaine : <b>{fmtMinutes(plannedMin)}</b>. Le plan se recalcule chaque jour d'après ce que tu as fait.</p>}
       <p class="small muted">Rien n'est à rattraper : le coach regarde ce qui reste dans la semaine et te conseille la séance la plus utile. Une sortie dehors compte aussi.</p>
 
       <h2>Mes jours</h2>

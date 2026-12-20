@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { goalCountdown, recommendBike, recommendRenfo, weekDays, weekNeeds, weekPhase, weekReview, type CoachInput } from '../src/core/plan';
+import { goalCountdown, weekPreview, recommendBike, recommendRenfo, weekDays, weekNeeds, weekPhase, weekReview, type CoachInput } from '../src/core/plan';
 import { freshness } from '../src/core/coach';
 import type { Session } from '../src/core/types';
 import type { StrengthLog } from '../src/core/strength';
@@ -188,5 +188,30 @@ describe('forme du matin', () => {
     expect(r.type).not.toBeNull();
     expect(r.shorter).toBe(true);
     expect(recommendBike(base(), tue).shorter).toBe(false);
+  });
+});
+
+describe('la semaine à l\'avance', () => {
+  const show = (i: CoachInput, d: Date) => weekPreview(i, d).map((p) => `${p.date.slice(8)}:${p.bike ?? '-'}${p.renfo ? '+R' : ''}`);
+  test('rien de fait mardi : séances clé espacées, longue le week-end', () => {
+    expect(show(base(), at(12, 15, 9))).toEqual(['15:seuil', '17:sweetspot+R', '19:longue', '20:endurance']);
+  });
+  test('la séance du jour est celle conseillée', () => {
+    const i = base();
+    for (const d of [15, 17, 19, 20]) expect(weekPreview(i, at(12, d, 9))[0].bike).toBe(recommendBike(i, at(12, d, 9)).type);
+  });
+  test('séance déjà faite aujourd\'hui : la semaine continue à partir de demain', () => {
+    const i = base({ sessions: [calibrated, ride(at(12, 15, 8), { workoutId: 'coach-seuil', np: 176 })] });
+    expect(show(i, at(12, 15, 12))[0]).toBe('17:sweetspot+R');
+  });
+  test('durées prévues et calibration en premier', () => {
+    const p = weekPreview(base({ sessions: [] }), at(12, 15, 9));
+    expect(p[0]).toMatchObject({ bike: 'ramp', minutes: 28 });
+    expect(p.find((x) => x.bike === 'longue')?.minutes).toBe(90);
+  });
+  test('absence et jour de l\'objectif', () => {
+    expect(show(base({ away: [{ from: '2026-12-17', to: '2026-12-18' }] }), at(12, 15, 9)).map((x) => x.slice(0, 2))).toEqual(['15', '19', '20']);
+    const g = weekPreview(base({ goal: { name: 'Ventoux', date: '2026-12-19' } }), at(12, 15, 9));
+    expect(g.find((x) => x.date === '2026-12-19')).toMatchObject({ bike: null, goal: true });
   });
 });

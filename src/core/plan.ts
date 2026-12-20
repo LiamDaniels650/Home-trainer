@@ -326,3 +326,60 @@ export function weekReview(i: CoachInput, now: Date): WeekReview | null {
         : 'Bonne semaine. Ce qui n\'a pas été fait n\'est pas à rattraper : on repart sur la nouvelle semaine.';
   return { done, planned, load, ctlDelta, advice, light };
 }
+
+export interface PlannedDay {
+  date: string;
+  /** séance vélo prévue, null = repos (ou jour de l'objectif) */
+  bike: BikeType | null;
+  /** séance de renfo prévue ce jour-là */
+  renfo: string | null;
+  /** durée prévue du vélo (min) */
+  minutes: number;
+  goal?: boolean;
+}
+
+const PLAN_MINUTES: Partial<Record<BikeType, number>> = { ramp: 28, longue: 90, endurance: 45, recup: 30 };
+/** Intensité supposée d'une séance prévue, pour simuler la fatigue des jours suivants. */
+const PLAN_IF: Partial<Record<BikeType, number>> = { ramp: 0.85, longue: 0.7, endurance: 0.65, recup: 0.55 };
+
+/**
+ * Semaine à l'avance, d'aujourd'hui à dimanche : on simule chaque jour d'entraînement avec la recommandation du coach,
+ * en supposant la séance faite, pour que le plan affiché soit celui que le coach conseillera.
+ */
+export function weekPreview(i: CoachInput, now: Date): PlannedDay[] {
+  const out: PlannedDay[] = [];
+  let sim: CoachInput = i;
+  let renfoPlaced = false;
+  const monday = mondayOf(now);
+  for (let k = 0; k < 7; k++) {
+    const d = addDays(monday, k);
+    const key = dayKey(d);
+    if (key < dayKey(now)) continue;
+    const when = k === (now.getDay() + 6) % 7 ? now : new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
+    if (i.goal?.date === key) { out.push({ date: key, bike: null, renfo: null, minutes: 0, goal: true }); continue; }
+    if (!isTrainingDay(sim, d)) continue;
+    if (when !== now) sim = { ...sim, form: undefined };
+    const r = recommendBike(sim, when);
+    if (r.doneToday || r.away) continue;
+    const bike = r.type;
+    const minutes = bike ? r.minutes ?? PLAN_MINUTES[bike] ?? 60 : 0;
+    const rr = recommendRenfo(sim, when);
+    const renfoNeeded = weekNeeds(sim, when).some((n) => n.kind === 'renfo' && !n.done) && !rr.doneToday;
+    const heavy = bike === 'ramp' || bike === 'longue' || (bike != null && BIKE_TYPES[bike].category === 'montee');
+    const lastDay = !Array.from({ length: 6 - k }, (_, j) => addDays(d, j + 1)).some((x) => isTrainingDay(sim, x) && i.goal?.date !== dayKey(x));
+    const renfo = renfoNeeded && !renfoPlaced && (!heavy || lastDay) ? rr.sessionId : null;
+    out.push({ date: key, bike, renfo, minutes });
+    // on suppose la journée faite pour la suite de la simulation
+    const at = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).toISOString();
+    const sessions = bike ? [...sim.sessions, {
+      id: `plan-${key}`, startedAt: at, ftp: i.ftp, samples: [],
+      summary: { durationS: minutes * 60, distanceM: 0, avgSpeed: 0, maxSpeed: 0, avgHr: null, maxHr: null, avgPower: 0, maxPower: 0,
+        best: { '5': null, '60': null, '300': null, '1200': null }, hrZonesS: [0, 0, 0, 0, 0], np: Math.round((PLAN_IF[bike] ?? 0.88) * i.ftp) },
+      workout: { id: bike === 'ramp' ? 'preset-ftp-ramp' : `coach-${bike}`, name: BIKE_TYPES[bike].name, ftp: i.ftp, steps: [], results: [] },
+    } as Session] : sim.sessions;
+    const strength = renfo ? [...sim.strength, { id: `plan-r-${key}`, sessionId: renfo, name: '', level: 1 as const, startedAt: at, durationS: 900, completed: true }] : sim.strength;
+    if (renfo) renfoPlaced = true;
+    sim = { ...sim, sessions, strength };
+  }
+  return out;
+}
