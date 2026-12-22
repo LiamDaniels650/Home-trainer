@@ -60,3 +60,13 @@ export function ftpFromRamp(best60: number): number {
 export function aerobicEfficiency(np: number, avgHr: number | null): number | null {
   return avgHr ? np / avgHr : null;
 }
+
+/** Moyenne glissante sur les `n` dernières valeurs (fenêtre en retard, comme un compteur « 3 s »). */
+export function trailingMean(values: (number | null)[], n: number): (number | null)[] {
+  return values.map((v, i) => {
+    if (v == null) return null;
+    let sum = 0, k = 0;
+    for (let j = Math.max(0, i - n + 1); j <= i; j++) { const x = values[j]; if (x != null) { sum += x; k++; } }
+    return Math.round(sum / k);
+  });
+}

@@ -139,7 +139,7 @@ export function SessionDetail({ id, actions }: { id: string; actions?: (s: impor
         </div>
       )}
 
-      <Chart title="Puissance estimée" unit="W" x={series.x} y={series.power} token="--power" />
+      <Chart title="Puissance estimée (lissée 5 s)" unit="W" x={series.x} y={series.power} token="--power" smoothS={5} />
       {m.avgHr != null && <Chart title="Fréquence cardiaque" unit="bpm" x={series.x} y={series.hr} token="--hr" />}
       <Chart title="Vitesse" unit="km/h" x={series.x} y={series.speed} token="--speed" decimals={1} />
 

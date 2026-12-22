@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { aerobicEfficiency, fitnessSeries, ftpFromRamp, intensity, normalizedPower, trainingLoad } from '../src/core/metrics';
+import { aerobicEfficiency, fitnessSeries, ftpFromRamp, intensity, normalizedPower, trainingLoad, trailingMean } from '../src/core/metrics';
 import { CrankTracker } from '../src/core/csc';
 
 describe('puissance normalisée', () => {
@@ -71,4 +71,9 @@ describe('cadence', () => {
     c.update(13, 2048, 5100);
     expect(c.rpm(5100)).toBe(0);
   });
+});
+
+test('moyenne glissante : fenêtre en retard, trous conservés', () => {
+  expect(trailingMean([100, 130, 160, 190], 3)).toEqual([100, 115, 130, 160]);
+  expect(trailingMean([100, null, 160], 3)).toEqual([100, null, 130]);
 });

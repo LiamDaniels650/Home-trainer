@@ -18,6 +18,9 @@ const HR_STALE_MS = 5000;
 const CRANK_STALE_MS = 5000;
 const DRAFT_EVERY_S = 5;
 
+/** fenêtre de lissage de la puissance affichée (s) */
+const POWER_DISPLAY_S = 3;
+
 export interface RideView {
   /** niveau de manette conseillé pour l'étape d'effort en cours (null = garder) */
   stepLevel: number | null;
@@ -54,6 +57,8 @@ export class RideController {
   private offs: (() => void)[] = [];
   private listeners = new Set<() => void>();
   private last: Sample | null = null;
+  /** puissances des dernières secondes, pour l'affichage lissé sur 3 s */
+  private recentPowers: number[] = [];
   private crank = new CrankTracker();
   private hrWatch = new HrWatch();
   private hrContactLost = false;
@@ -164,12 +169,14 @@ export class RideController {
     const sample = this.recorder.tick({ distM: this.tracker.distanceM(), speed: this.tracker.speedKmh(now), hr, sensorLost, cadence, dynamics: this.tracker.dynamics(now) });
     if (sample) {
       this.last = sample;
+      this.recentPowers = [...this.recentPowers, sample.power].slice(-POWER_DISPLAY_S);
       this.powerSum += sample.power;
       this.powerN++;
       this.cue();
       if (sample.t % DRAFT_EVERY_S === 0) void db.saveDraft(this.recorder.toDraft());
     } else {
       this.last = this.last && { ...this.last, speed: this.tracker.speedKmh(now), hr, power: 0 };
+      this.recentPowers = [];
     }
     this.updateAdvice(now);
     this.announce();
@@ -195,7 +202,8 @@ export class RideController {
       distanceM: this.recorder.distanceM,
       speed: this.tracker.speedKmh(now),
       hr: this.last?.hr ?? null,
-      power: this.recorder.paused || this.recorder.autoPaused ? 0 : this.last?.power ?? 0,
+      // affichage lissé sur 3 s : la puissance seconde par seconde (inertie du volant) est trop nerveuse à lire
+      power: this.recorder.paused || this.recorder.autoPaused || !this.recentPowers.length ? 0 : Math.round(this.recentPowers.reduce((a, b) => a + b, 0) / this.recentPowers.length),
       level: this.recorder.currentLevel,
       paused: this.recorder.paused,
       autoPaused: this.recorder.autoPaused,
