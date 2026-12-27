@@ -224,13 +224,19 @@ Le serrage du rouleau et la pression du pneu changent un peu à chaque séance. 
 **Réglages → Étalonnage** (ou « Tester › » sur l'écran Capteurs).
 
 1. Échauffe-toi 10 minutes, mets la manette sur le niveau indiqué (1 par défaut).
-2. Accélère au-dessus de 35 km/h ; au bip, arrête de pédaler et laisse la roue ralentir seule.
-3. L'app mesure le temps de 32 à 16 km/h.
+2. Accélère au-dessus de 35 km/h ; au bip, arrête de pédaler et laisse la roue ralentir seule jusqu'à 10 km/h, assis et
+   immobile (ton poids appuie le pneu sur le rouleau).
+3. L'app enchaîne **3 lancers** et garde celui du milieu (médiane) : un lancer raté pèse peu. Elle affiche la précision
+   obtenue (« ± 1 W ») et prévient si les lancers sont irréguliers.
+
+La mesure ajuste le modèle physique de la roue libre sur **tous** les points du capteur entre 34 et 10 km/h (et non plus
+sur les deux seuls passages à 32 et 16 km/h) : en simulation avec un capteur bruité, l'erreur baisse d'environ un tiers
+et un message perdu ne fait plus échouer le test. Le résultat reste exprimé en temps équivalent de 32 à 16 km/h, donc
+les références enregistrées avant restent valables.
 
 Le **premier test** sert de référence (ton réglage habituel est considéré comme celui d'Elite). Ensuite, un test en début
 de séance indique si l'installation freine plus ou moins (« +8 W à 30 km/h ») et **corrige la puissance** des séances
 suivantes. La correction est un frottement en plus ou en moins (en newtons), identique quel que soit le niveau.
-Fais deux tests si possible : l'app signale quand ils diffèrent de plus de 5 %.
 
 Les séances enregistrées avant ce changement ont été recalculées automatiquement : vitesse et niveau étant conservés
 seconde par seconde, le recalcul est exact. La progression des anciennes séances sur route n'a pas été refaite.

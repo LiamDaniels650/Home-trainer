@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { estimatePower, powerExact } from '../src/core/power';
-import { analyseRolldown, coastTime, frictionOffset, offsetWatts, type CscEvent } from '../src/core/rolldown';
+import { analyseRolldown, coastTime, combineRuns, equivalentMass, frictionOffset, offsetWatts, type CscEvent } from '../src/core/rolldown';
 
 const CIRC = 2105;
 
@@ -74,6 +74,27 @@ describe('correction du frottement', () => {
     const today = analyseRolldown(simulate({ level: 1, massKg: 14, offsetN: 1.5 }), CIRC);
     expect(ref.ok && today.ok).toBe(true);
     if (ref.ok && today.ok) expect(frictionOffset(ref.durationS, today.durationS, 1)).toBeCloseTo(1.5, 0);
+  });
+  test('ajustement de toute la courbe : référence puis frottement retrouvés', () => {
+    const W = { from: 32, to: 16 };
+    const ref = analyseRolldown(simulate({ level: 1, massKg: 14 }), CIRC, W, { level: 1, massKg: null });
+    expect(ref.ok).toBe(true);
+    if (!ref.ok) return;
+    expect(equivalentMass(ref.durationS, 1)).toBeCloseTo(14, 0);
+    const today = analyseRolldown(simulate({ level: 1, massKg: 14, offsetN: 1.5 }), CIRC, W, { level: 1, massKg: equivalentMass(ref.durationS, 1) });
+    expect(today.ok).toBe(true);
+    if (today.ok) expect(Math.abs(frictionOffset(ref.durationS, today.durationS, 1) - 1.5)).toBeLessThan(0.1);
+  });
+  test("ajustement : un message perdu près d'un seuil ne fait pas échouer la mesure", () => {
+    const ev = simulate({ level: 1, massKg: 14, offsetN: 1 }).filter((_, i) => i !== 3 && i !== 7);
+    const r = analyseRolldown(ev, CIRC, { from: 32, to: 16 }, { level: 1, massKg: 14 });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(Math.abs(frictionOffset(coastTime(1, 14, 0), r.durationS, 1) - 1)).toBeLessThan(0.15);
+  });
+  test('plusieurs essais : médiane à partir de 3, moyenne avant', () => {
+    expect(combineRuns([])).toBeNull();
+    expect(combineRuns([10, 12])).toBe(11);
+    expect(combineRuns([10, 10.2, 13])).toBe(10.2);
   });
   test('watts ajoutés à une vitesse donnée', () => {
     expect(offsetWatts(1, 30)).toBe(8); // 1 N × 8,33 m/s

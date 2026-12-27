@@ -58,19 +58,85 @@ export function offsetWatts(offsetN: number, speedKmh: number): number {
   return Math.round(offsetN * kmh2ms(speedKmh)) || 0;
 }
 
-/** Mesure la durée de 32 à 16 km/h à partir des notifications du capteur de vitesse. */
-export function analyseRolldown(events: CscEvent[], circumferenceMm: number, w: Window = DEFAULT_WINDOW): RolldownResult {
-  const circ = circumferenceMm / 1000;
-  // temps et tours cumulés (rebouclage 16 bits / 32 bits géré), en ignorant les notifications répétées
-  const pts: { t: number; v: number }[] = [];
+/** plage utilisée pour l'ajustement de la courbe de ralentissement (plus large que 32 → 16 : plus de points) */
+export const FIT_FROM_KMH = 34;
+export const FIT_TO_KMH = 10;
+
+interface Interval { t0: number; t1: number; v: number }
+
+/** Vitesses moyennes (m/s) entre notifications successives, avec leurs bornes de temps (s, déroulées). */
+function intervals(events: CscEvent[], circ: number): Interval[] {
+  const out: Interval[] = [];
   let tAcc = 0;
   for (let i = 1; i < events.length; i++) {
     const dT = ((events[i].time1024 - events[i - 1].time1024 + 65536) % 65536) / 1024;
     const dRev = (events[i].revs - events[i - 1].revs) >>> 0;
     if (dT === 0 || dRev === 0) { tAcc += dT; continue; }
-    pts.push({ t: tAcc + dT / 2, v: ((dRev * circ) / dT) * 3.6 });
+    out.push({ t0: tAcc, t1: tAcc + dT, v: (dRev * circ) / dT });
     tAcc += dT;
   }
+  return out;
+}
+
+/** Distances parcourues (m) depuis ts[0], aux instants ts, en roue libre (m·dv/dt = −(F_Elite + ΔF)). */
+function coastDistances(v0: number, ts: number[], level: number, massKg: number, offsetN: number): number[] {
+  const acc = (v: number) => (v > 0.3 ? -(forceRef(v, level) + offsetN) / massKg : 0);
+  const out: number[] = [];
+  const dt = 0.01;
+  let v = v0, s = 0, t = ts[0];
+  for (const target of ts) {
+    while (t + dt <= target) {
+      const vm = Math.max(0, v + (acc(v) * dt) / 2);
+      s += vm * dt;
+      v = Math.max(0, v + acc(vm) * dt);
+      t += dt;
+    }
+    out.push(s + v * (target - t));
+  }
+  return out;
+}
+
+function golden(f: (x: number) => number, a: number, b: number, iterations: number): number {
+  const g = (Math.sqrt(5) - 1) / 2;
+  let c = b - g * (b - a), d = a + g * (b - a), fc = f(c), fd = f(d);
+  for (let i = 0; i < iterations; i++) {
+    if (fc < fd) { b = d; d = c; fd = fc; c = b - g * (b - a); fc = f(c); } else { a = c; c = d; fc = fd; d = a + g * (b - a); fd = f(d); }
+  }
+  return (a + b) / 2;
+}
+
+/**
+ * Ajuste le modèle de roue libre sur tous les points entre 34 et 10 km/h (moindres carrés sur les vitesses moyennes).
+ * Sans masse connue (référence) : trouve la masse équivalente, frottement nul. Avec la masse de la référence : trouve ΔF.
+ * Renvoie la durée 32 → 16 km/h équivalente (même unité que l'ancienne mesure, donc compatible avec les références).
+ */
+export function fitCoast(pts: Interval[], level: number, massKg: number | null): { durationS: number; param: number } | null {
+  const lo = kmh2ms(FIT_TO_KMH), hi = kmh2ms(FIT_FROM_KMH);
+  const sel = pts.filter((p) => p.v <= hi && p.v >= lo);
+  if (sel.length < 4) return null;
+  const ts = [sel[0].t0, ...sel.map((p) => p.t1)];
+  const sse = (v0: number, par: number) => {
+    const d = coastDistances(v0, ts, level, massKg ?? par, massKg == null ? 0 : par);
+    let e = 0;
+    sel.forEach((p, i) => { e += ((d[i + 1] - d[i]) / (p.t1 - p.t0) - p.v) ** 2 * (p.t1 - p.t0); });
+    return e;
+  };
+  const bestV0 = (par: number) => golden((v0) => sse(v0, par), sel[0].v * 0.95, sel[0].v * 1.15, 24);
+  const minF = Math.min(...[16, 20, 25, 30].map((k) => forceRef(kmh2ms(k), level)));
+  const par = massKg == null
+    ? golden((m) => sse(bestV0(m), m), 1, 80, 30)
+    : golden((n) => sse(bestV0(n), n), -0.9 * minF, 40, 30);
+  return { durationS: massKg == null ? coastTime(level, par, 0) : coastTime(level, massKg, par), param: par };
+}
+
+/**
+ * Mesure la roue libre à partir des notifications du capteur de vitesse.
+ * Avec `fit` (niveau, et masse de la référence si elle existe) : durée 32 → 16 km/h tirée de l'ajustement de toute la courbe ;
+ * sinon (ou si l'ajustement manque de points) : temps entre les passages à 32 et 16 km/h.
+ */
+export function analyseRolldown(events: CscEvent[], circumferenceMm: number, w: Window = DEFAULT_WINDOW, fit?: { level: number; massKg: number | null }): RolldownResult {
+  const all = intervals(events, circumferenceMm / 1000);
+  const pts = all.map((p) => ({ t: (p.t0 + p.t1) / 2, v: p.v * 3.6 }));
   let peak = 0;
   pts.forEach((p, i) => { if (p.v > pts[peak].v) peak = i; });
   if (pts.length && pts[peak].v < w.from) {
@@ -91,10 +157,24 @@ export function analyseRolldown(events: CscEvent[], circumferenceMm: number, w: 
     return { ok: false, reason: `La roue doit ralentir jusqu'à ${w.to} km/h sans que tu pédales. Recommence le test.` };
   }
   // la vitesse ne doit plus remonter entre le lancement et la fin de la mesure
+  const tEnd = fit ? Math.max(t16, crossing(FIT_TO_KMH) ?? t16) : t16;
   let low = pts[peak].v;
-  for (let i = peak + 1; i < pts.length && pts[i - 1].t <= t16; i++) {
+  for (let i = peak + 1; i < pts.length && pts[i - 1].t <= tEnd; i++) {
     if (pts[i].v > low + 1.5) return { ok: false, reason: "Tu as repédalé pendant la mesure. Recommence en laissant la roue ralentir seule." };
     low = Math.min(low, pts[i].v);
   }
+  if (fit) {
+    const f = fitCoast(all.slice(peak), fit.level, fit.massKg);
+    if (f && Number.isFinite(f.durationS) && f.durationS > 0) return { ok: true, durationS: f.durationS };
+  }
   return { ok: true, durationS: t16 - t32 };
+}
+
+/** Durées de plusieurs essais combinées : médiane à partir de 3 (un essai raté pèse peu), sinon moyenne. */
+export function combineRuns(runs: number[]): number | null {
+  if (!runs.length) return null;
+  if (runs.length < 3) return runs.reduce((a, b) => a + b, 0) / runs.length;
+  const s = [...runs].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }

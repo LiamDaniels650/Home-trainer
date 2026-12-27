@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { WheelTracker } from '../core/csc';
 import {
-  ROLLDOWN_FROM_KMH, ROLLDOWN_TO_KMH, ROLLDOWN_WARN_RATIO, analyseRolldown, frictionOffset, offsetWatts, type CscEvent,
+  FIT_TO_KMH, ROLLDOWN_FROM_KMH, ROLLDOWN_TO_KMH, ROLLDOWN_WARN_RATIO, analyseRolldown, combineRuns, equivalentMass, frictionOffset, offsetWatts, type CscEvent,
 } from '../core/rolldown';
 import { beep, unlockAudio } from '../io/audio';
 import { getSensors } from '../io/ble';
@@ -15,7 +15,9 @@ import { Icon } from './Icon';
 import { activeRide } from './ride';
 
 const LAUNCH_KMH = 35;
-const MAX_COAST_S = 30;
+const MAX_COAST_S = 45;
+/** lancers enchaînés : la médiane de 3 écarte un lancer raté */
+const TARGET_RUNS = 3;
 
 type Phase = 'intro' | 'warmup' | 'launch' | 'coast' | 'result';
 const WARMUP_S = 600;
@@ -45,6 +47,8 @@ export function Rolldown() {
   const sensors = getSensors();
   const connected = sensors.state('speed') === 'connecte';
   const level = settings?.rolldown?.level ?? 1;
+  const runsRef = useRef<number[]>([]);
+  useEffect(() => { runsRef.current = runs; }, [runs]);
 
   useEffect(() => {
     if (!settings) return;
@@ -68,7 +72,7 @@ export function Rolldown() {
         above = v >= LAUNCH_KMH ? above + 1 : 0;
         if (above >= 2) { beep(1320, 0.6); coastStart = now; slow = 0; go('coast'); }
       } else if (phaseRef.current === 'coast') {
-        slow = v < ROLLDOWN_TO_KMH - 2 ? slow + 1 : 0;
+        slow = v < FIT_TO_KMH - 1 ? slow + 1 : 0;
         if (slow >= 2 || now - coastStart > MAX_COAST_S * 1000) finish();
       }
     }, 1000);
@@ -76,10 +80,16 @@ export function Rolldown() {
   }, [settings]);
 
   function finish() {
-    const r = analyseRolldown(events.current, settings!.circumferenceMm);
+    const ref = settings!.rolldown;
+    const r = analyseRolldown(events.current, settings!.circumferenceMm, undefined, { level, massKg: ref ? equivalentMass(ref.refS, ref.level) : null });
     events.current = [];
-    if (r.ok) { setRuns((x) => [...x, r.durationS]); setError(''); beep(880, 0.2); } else setError(r.reason);
-    go('result');
+    if (!r.ok) { setError(r.reason); go('result'); return; }
+    const next = [...runsRef.current, r.durationS];
+    runsRef.current = next;
+    setRuns(next);
+    setError('');
+    // lancer suivant enchaîné tout de suite, roue encore chaude
+    if (next.length < TARGET_RUNS) { beep(880, 0.2); go('launch'); } else { beep(1320, 0.5); go('result'); }
   }
 
   function warmup() {
@@ -101,12 +111,22 @@ export function Rolldown() {
     go('launch');
   }
 
+  /** Nouvelle série de 3 lancers. */
+  function restart() {
+    runsRef.current = [];
+    setRuns([]);
+    start();
+  }
+
   if (!settings) return null;
   const ref = settings.rolldown;
-  const mean = runs.length ? runs.reduce((a, b) => a + b, 0) / runs.length : null;
+  const mean = combineRuns(runs);
   const spread = runs.length > 1 ? (Math.max(...runs) - Math.min(...runs)) / (mean as number) : 0;
   const offsetN = ref && mean != null ? frictionOffset(ref.refS, mean, ref.level) : null;
   const ratio = ref && mean != null ? mean / ref.refS - 1 : 0;
+  const runW = (d: number) => (ref ? offsetWatts(frictionOffset(ref.refS, d, ref.level), 30) : 0);
+  /** précision : demi-écart entre le lancer le plus haut et le plus bas, en W à 30 km/h */
+  const precisionW = ref && runs.length > 1 ? Math.round((Math.max(...runs.map(runW)) - Math.min(...runs.map(runW))) / 2) : null;
 
   return (
     <div>
@@ -127,7 +147,8 @@ export function Rolldown() {
               <li>Échauffe-toi <b>10 minutes</b> : un pneu froid freine plus.</li>
               <li>Mets la manette du Novo Force sur le <b>niveau {level}</b>{ref ? ' (comme pour ta référence)' : ''}.</li>
               <li>Quand l'app le demande, accélère au-dessus de <b>{LAUNCH_KMH} km/h</b>.</li>
-              <li>Au bip, <b>arrête complètement de pédaler</b> et laisse la roue ralentir seule.</li>
+              <li>Au bip, <b>arrête complètement de pédaler</b> et laisse la roue ralentir seule jusqu'à {FIT_TO_KMH} km/h. Reste <b>assis, immobile</b>, mains au même endroit : ton poids appuie le pneu sur le rouleau.</li>
+              <li>L'app enchaîne <b>{TARGET_RUNS} lancers</b> et garde le résultat du milieu.</li>
             </ol>
             <p class="small muted" style="margin-bottom:0">
               {ref
@@ -151,6 +172,7 @@ export function Rolldown() {
         </div>
       ) : phase === 'launch' || phase === 'coast' ? (
         <div class="card" style="text-align:center;padding-top:22px">
+          <div class="small muted">Lancer {Math.min(runs.length + 1, TARGET_RUNS)} / {TARGET_RUNS}</div>
           <div class="ride-big"><div class="v" style={phase === 'coast' ? 'color:var(--ink-2)' : ''}>{fmtNum(speed)}</div><div class="l">km/h</div></div>
           {phase === 'launch'
             ? <p style="font-size:20px;font-weight:700">Accélère au-dessus de {LAUNCH_KMH} km/h</p>
@@ -160,9 +182,11 @@ export function Rolldown() {
       ) : (
         <>
           <div class="card">
-            <span class="card-title">Roue libre de {ROLLDOWN_FROM_KMH} à {ROLLDOWN_TO_KMH} km/h</span>
-            {runs.map((d, i) => <div class="table-row"><span style="flex:1">Test {i + 1}</span><b class="num">{fmtNum(d, 2)} s</b></div>)}
-            {runs.length > 1 && spread > 0.05 && <p class="small" style="color:var(--warn)">Les tests diffèrent de {Math.round(spread * 100)} % : refais-en un pour confirmer.</p>}
+            <span class="card-title">Roue libre (temps équivalent de {ROLLDOWN_FROM_KMH} à {ROLLDOWN_TO_KMH} km/h)</span>
+            {runs.map((d, i) => <div class="table-row"><span style="flex:1">Lancer {i + 1}</span>{ref && <span class="small muted" style="margin-right:12px">{runW(d) >= 0 ? '+' : ''}{runW(d)} W</span>}<b class="num">{fmtNum(d, 2)} s</b></div>)}
+            {runs.length > 1 && (precisionW != null
+              ? <p class={'small' + (precisionW > 4 ? '' : ' muted')} style={precisionW > 4 ? 'color:var(--warn)' : ''}>Précision : ± {precisionW} W{precisionW > 4 ? ' : lancers irréguliers, refais une série en restant bien immobile.' : '.'}</p>
+              : spread > 0.03 && <p class="small" style="color:var(--warn)">Les lancers diffèrent de {Math.round(spread * 100)} % : refais une série en restant bien immobile.</p>)}
             {ref && offsetN != null && (
               <>
                 <div class="table-row"><span style="flex:1" class="muted">Référence</span><span class="num muted">{fmtNum(ref.refS, 2)} s</span></div>
@@ -179,19 +203,20 @@ export function Rolldown() {
           </div>
           {error && <p class="small" style="color:var(--bad)">{error}</p>}
           {saved && <p class="small" style="color:var(--ok)">{saved}</p>}
-          <button class="block" disabled={!connected} onClick={start}><Icon name="refresh" size={18} /> Refaire un test{runs.length === 1 ? ' pour confirmer' : ''}</button>
+          {runs.length < TARGET_RUNS && <button class="block" disabled={!connected} onClick={start}><Icon name="refresh" size={18} /> Lancer suivant ({runs.length + 1} / {TARGET_RUNS})</button>}
+          <button class="block" disabled={!connected} onClick={restart}><Icon name="refresh" size={18} /> Nouvelle série de {TARGET_RUNS} lancers</button>
           {!ref && mean != null && (
             <button class="primary block" onClick={async () => {
               await db.saveSettings({ ...settings, offsetN: 0, rolldown: { refS: mean, level, refDate: new Date().toISOString() } });
               setSaved('Référence enregistrée. Fais un test au début de tes prochaines séances.');
-              setRuns([]); go('intro'); reload();
+              runsRef.current = []; setRuns([]); go('intro'); reload();
             }}>Enregistrer comme référence</button>
           )}
           {ref && offsetN != null && (
             <button class="primary block" onClick={async () => {
               await db.saveSettings({ ...settings, offsetN, rolldown: { ...ref, lastDate: new Date().toISOString(), lastS: mean! } });
               setSaved('Correction appliquée à tes prochaines séances.');
-              setRuns([]); go('intro'); reload();
+              runsRef.current = []; setRuns([]); go('intro'); reload();
             }}>Appliquer la correction</button>
           )}
         </>
@@ -199,7 +224,7 @@ export function Rolldown() {
 
       {ref && (
         <ConfirmButton class="block text-danger" style="margin-top:18px" confirmLabel="Appuie encore pour effacer"
-          onConfirm={async () => { await db.saveSettings({ ...settings, offsetN: 0, rolldown: undefined }); setRuns([]); go('intro'); reload(); }}>
+          onConfirm={async () => { await db.saveSettings({ ...settings, offsetN: 0, rolldown: undefined }); runsRef.current = []; setRuns([]); go('intro'); reload(); }}>
           Effacer la référence et la correction
         </ConfirmButton>
       )}
